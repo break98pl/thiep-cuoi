@@ -47,6 +47,10 @@
         j.setAttribute("content", g);
       };
       window.ladi_viewport();
+      if ('scrollRestoration' in history) {
+        history.scrollRestoration = 'manual';
+      }
+      window.scrollTo(0, 0);
       window.ladi_fbq_data = [];
       window.ladi_fbq = function() {
         window.ladi_fbq_data.push(arguments);
