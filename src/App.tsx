@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import './App.css'
 import bgMusicUrl from './assets/audio/121bda4b-5ed1-4dcb-bfc5-e84b35063796.mp3'
-import { createSupabaseClient, type GuestSide } from './lib/supabase'
+import {
+  createSupabaseClient,
+  getGuestShortCode,
+  type Guest,
+  type GuestSide,
+} from './lib/supabase'
 
 declare global {
   interface Window {
@@ -113,9 +118,10 @@ const CALENDAR_ROWS = [
 
 const GALLERY_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-const DEFAULT_GUEST_NAME = 'Bạn và người thương'
+const DEFAULT_GUEST_NAME = 'Quý vị và gia đình'
 
 export default function App() {
+  const { code: codeParam } = useParams<{ code?: string }>()
   const [searchParams] = useSearchParams()
   const toParam = (searchParams.get('to') || searchParams.get('guest') || '').trim()
   const idParam = (searchParams.get('id') || '').trim()
@@ -137,6 +143,38 @@ export default function App() {
     if (sideParam === 'bride' || sideParam === 'groom') {
       setGuestSide(sideParam)
     }
+
+    // 1. Short link /:code (4-char random code like /k8m2)
+    if (codeParam) {
+      const client = createSupabaseClient()
+      if (!client) {
+        setGuestName(DEFAULT_GUEST_NAME)
+        return
+      }
+      const normalized = codeParam.trim().toLowerCase()
+      client
+        .from('guests')
+        .select('*')
+        .then(({ data }) => {
+          const list = (data as Guest[]) || []
+          const matched = list.find(
+            (g) =>
+              getGuestShortCode(g.id).toLowerCase() === normalized ||
+              g.id.toLowerCase().startsWith(normalized)
+          )
+          if (matched) {
+            setGuestName(matched.name)
+            if (matched.side === 'bride' || matched.side === 'groom') {
+              setGuestSide(matched.side)
+            }
+          } else {
+            setGuestName(DEFAULT_GUEST_NAME)
+          }
+        })
+      return
+    }
+
+    // 2. Query param ?to=...
     if (toParam) {
       setGuestName(toParam)
       if (!sideParam) {
@@ -157,6 +195,8 @@ export default function App() {
       }
       return
     }
+
+    // 3. Query param ?id=...
     if (idParam) {
       const client = createSupabaseClient()
       if (!client) {
@@ -181,7 +221,7 @@ export default function App() {
       return
     }
     setGuestName(DEFAULT_GUEST_NAME)
-  }, [toParam, idParam, sideParam])
+  }, [codeParam, toParam, idParam, sideParam])
 
   const isBrideSide = guestSide === 'bride'
   const venueShortText = isBrideSide ? 'Tại Gia đình Nhà gái' : 'Tại Gia đình Nhà trai'
@@ -817,6 +857,11 @@ export default function App() {
                     whiteSpace: 'nowrap',
                     display: 'inline-block',
                     maxWidth: '100%',
+                    minWidth: '220px',
+                    padding: '0 8px 1px',
+                    margin: '2px 0 6px',
+                    lineHeight: 1.35,
+                    borderBottom: '1.5px dotted rgba(109, 123, 64, 0.75)',
                   }}
                 >
                   {guestName}

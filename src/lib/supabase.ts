@@ -9,6 +9,23 @@ export interface Guest {
   created_at?: string
 }
 
+const SHORT_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz'
+
+/**
+ * Generates a deterministic 4-character alphanumeric code from a guest UUID
+ * so short URLs like /k8m2 cannot be guessed by incrementing 1, 2, 3...
+ */
+export function getGuestShortCode(guestId: string): string {
+  const clean = guestId.replace(/-/g, '')
+  if (clean.length < 16) return clean.slice(0, 4).padEnd(4, 'a')
+  let code = ''
+  for (let i = 0; i < 4; i++) {
+    const chunk = parseInt(clean.slice(i * 4, i * 4 + 4), 16)
+    code += SHORT_ALPHABET[chunk % SHORT_ALPHABET.length]
+  }
+  return code
+}
+
 const STORAGE_URL_KEY = 'wedding_supabase_url'
 const STORAGE_ANON_KEY = 'wedding_supabase_anon_key'
 
@@ -37,6 +54,8 @@ export const SUPABASE_SQL_SCHEMA = `create table if not exists public.guests (
   side text not null check (side in ('groom', 'bride')),
   created_at timestamptz not null default now()
 );
+
+alter table public.guests drop column if exists code;
 
 alter table public.guests enable row level security;
 

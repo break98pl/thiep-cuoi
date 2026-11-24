@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   createSupabaseClient,
+  getGuestShortCode,
   getSupabaseConfig,
   type Guest,
   type GuestSide,
@@ -57,7 +58,7 @@ export default function AdminPage() {
     const { data, error: dbErr } = await client
       .from('guests')
       .select('*')
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: true })
 
     setLoading(false)
     if (dbErr) {
@@ -145,8 +146,8 @@ export default function AdminPage() {
         }
         return
       }
-      const inserted = ((data as Guest[]) || []).reverse()
-      setGuests((prev) => [...inserted, ...prev])
+      const inserted = (data as Guest[]) || []
+      setGuests((prev) => [...prev, ...inserted])
       setNotice(
         names.length === 1
           ? `Đã thêm khách mời "${names[0]}".`
@@ -187,9 +188,10 @@ export default function AdminPage() {
   }
 
   const handleCopyInviteLink = (guest: Guest) => {
-    const url = `${window.location.origin}/?to=${guest.name}&side=${guest.side}`
+    const shortCode = getGuestShortCode(guest.id)
+    const url = `${window.location.origin}/${shortCode}`
     navigator.clipboard.writeText(url)
-    setNotice(`Đã sao chép link thiệp mời cho "${guest.name}".`)
+    setNotice(`Đã sao chép link thiệp mời cho "${guest.name}": ${url}`)
   }
 
   const filteredGuests = useMemo(() => {
@@ -405,49 +407,56 @@ export default function AdminPage() {
                 <thead>
                   <tr>
                     <th style={{ width: '56px' }}>STT</th>
+                    <th style={{ width: '90px' }}>Mã link</th>
                     <th>Tên người mời</th>
                     <th style={{ width: '170px' }}>Khách của</th>
                     <th style={{ width: '230px', textAlign: 'right' }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredGuests.map((guest, idx) => (
-                    <tr key={guest.id}>
-                      <td>{idx + 1}</td>
-                      <td style={{ fontWeight: 600 }}>{guest.name}</td>
-                      <td>
-                        <span className={`side-badge ${guest.side}`}>
-                          {guest.side === 'groom' ? 'Khách của Chú rể' : 'Khách của Cô dâu'}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="admin-row-actions">
-                          <button
-                            type="button"
-                            className="admin-action-btn"
-                            onClick={() => handleCopyInviteLink(guest)}
-                            title="Sao chép link thiệp mời"
-                          >
-                            Copy link
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-action-btn"
-                            onClick={() => handleEdit(guest)}
-                          >
-                            Sửa
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-action-btn delete"
-                            onClick={() => handleDelete(guest)}
-                          >
-                            Xóa
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {filteredGuests.map((guest, idx) => {
+                    const shortCode = getGuestShortCode(guest.id)
+                    return (
+                      <tr key={guest.id}>
+                        <td>{idx + 1}</td>
+                        <td>
+                          <code>/{shortCode}</code>
+                        </td>
+                        <td style={{ fontWeight: 600 }}>{guest.name}</td>
+                        <td>
+                          <span className={`side-badge ${guest.side}`}>
+                            {guest.side === 'groom' ? 'Khách của Chú rể' : 'Khách của Cô dâu'}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="admin-row-actions">
+                            <button
+                              type="button"
+                              className="admin-action-btn"
+                              onClick={() => handleCopyInviteLink(guest)}
+                              title={`Sao chép ${window.location.origin}/${shortCode}`}
+                            >
+                              Copy link
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-action-btn"
+                              onClick={() => handleEdit(guest)}
+                            >
+                              Sửa
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-action-btn delete"
+                              onClick={() => handleDelete(guest)}
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             )}

@@ -11,6 +11,7 @@ createRoot(document.getElementById('root')!).render(
       <Routes>
         <Route path="/" element={<App />} />
         <Route path="/admin" element={<AdminPage />} />
+        <Route path="/:code" element={<App />} />
       </Routes>
     </BrowserRouter>
   </StrictMode>,
