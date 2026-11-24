@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import './App.css'
 import bgMusicUrl from './assets/audio/121bda4b-5ed1-4dcb-bfc5-e84b35063796.mp3'
+import { createSupabaseClient, type GuestSide } from './lib/supabase'
 
 declare global {
   interface Window {
@@ -16,31 +18,32 @@ export const WEDDING_DATA = {
   brideShort: 'Thu Hằng',
   groomInitial: 'T',
   brideInitial: 'H',
-  timeText: 'Vào lúc 11:30',
-  dayWithTime: '11:30, thứ bảy',
+  timeText: 'Vào lúc 16:30',
+  dayWithTime: '16:30, thứ bảy',
   day: '19',
   monthText: 'THÁNG 12',
   monthLower: 'tháng 12',
   year: '2026',
   yearText: 'năm 2026',
   lunarDate: '( Tức ngày 11 tháng 11 năm Bính Ngọ)',
-  venueShort: 'Tại Tư gia Nhà trai',
-  venueLine1: 'Tư gia',
+  venueShort: 'Tại Gia đình Nhà trai',
+  venueLine1: 'Gia đình',
   venueLine2: 'Nhà trai',
   groomParents: {
     father: 'Bố: Nguyễn Quang Tảo',
     mother: 'Mẹ: Nguyễn Thị Duyên',
     address: 'Số nhà 29 - Tổ 7 - Phường Phủ Lý - Ninh Bình',
+    mapsUrl:
+      'https://www.google.com/maps/search/?api=1&query=S%E1%BB%91%20nh%C3%A0%2029%2C%20T%E1%BB%95%207%2C%20Ph%C6%B0%E1%BB%9Dng%20Ph%E1%BB%A7%20L%C3%BD%2C%20Ninh%20B%C3%ACnh',
   },
   brideParents: {
     father: 'Bố: Hoàng Đình Thụ',
     mother: 'Mẹ: Hoàng Thị Yên',
     address: 'Nghĩa Hảo - Phú Nghĩa - Chương Mỹ - Hà Nội',
+    mapsUrl:
+      'https://www.google.com/maps/search/?api=1&query=Ngh%C4%A9a%20H%E1%BA%A3o%2C%20Ph%C3%BA%20Ngh%C4%A9a%2C%20Ch%C6%B0%C6%A1ng%20M%E1%BB%B9%2C%20H%C3%A0%20N%E1%BB%99i',
   },
-  mapsUrl:
-    'https://www.google.com/maps/search/?api=1&query=S%E1%BB%91%20nh%C3%A0%2029%2C%20T%E1%BB%95%207%2C%20Ph%C6%B0%E1%BB%9Dng%20Ph%E1%BB%A7%20L%C3%BD%2C%20Ninh%20B%C3%ACnh',
-  musicUrl:
-    bgMusicUrl,
+  musicUrl: bgMusicUrl,
 }
 
 const CALENDAR_ROWS = [
@@ -109,12 +112,106 @@ const CALENDAR_ROWS = [
 
 const GALLERY_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
+const DEFAULT_GUEST_NAME = 'Bạn và người thương'
+
 export default function App() {
+  const [searchParams] = useSearchParams()
+  const toParam = (searchParams.get('to') || searchParams.get('guest') || '').trim()
+  const idParam = (searchParams.get('id') || '').trim()
+  const sideParam = (searchParams.get('side') || '').trim()
+  const initialSide: GuestSide = sideParam === 'bride' ? 'bride' : 'groom'
+
+  const [guestName, setGuestName] = useState<string>(toParam || DEFAULT_GUEST_NAME)
+  const [guestSide, setGuestSide] = useState<GuestSide>(initialSide)
+  const [guestFontSize, setGuestFontSize] = useState<number>(22)
+  const guestNameRef = useRef<HTMLElement | null>(null)
+
   const [isPlaying, setIsPlaying] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const isPlayingRef = useRef(false)
   const scrollTriggeredRef = useRef(false)
   const unlockedRef = useRef(false)
+
+  useEffect(() => {
+    if (sideParam === 'bride' || sideParam === 'groom') {
+      setGuestSide(sideParam)
+    }
+    if (toParam) {
+      setGuestName(toParam)
+      if (!sideParam) {
+        const client = createSupabaseClient()
+        if (client) {
+          client
+            .from('guests')
+            .select('side')
+            .eq('name', toParam)
+            .limit(1)
+            .maybeSingle()
+            .then(({ data }) => {
+              if (data?.side === 'bride' || data?.side === 'groom') {
+                setGuestSide(data.side)
+              }
+            })
+        }
+      }
+      return
+    }
+    if (idParam) {
+      const client = createSupabaseClient()
+      if (!client) {
+        setGuestName(DEFAULT_GUEST_NAME)
+        return
+      }
+      client
+        .from('guests')
+        .select('name, side')
+        .eq('id', idParam)
+        .single()
+        .then(({ data }) => {
+          if (data?.name) {
+            setGuestName(data.name)
+          } else {
+            setGuestName(DEFAULT_GUEST_NAME)
+          }
+          if (data?.side === 'bride' || data?.side === 'groom') {
+            setGuestSide(data.side)
+          }
+        })
+      return
+    }
+    setGuestName(DEFAULT_GUEST_NAME)
+  }, [toParam, idParam, sideParam])
+
+  const isBrideSide = guestSide === 'bride'
+  const venueShortText = isBrideSide ? 'Tại Gia đình Nhà gái' : 'Tại Gia đình Nhà trai'
+  const venueTitleText = isBrideSide ? 'Gia đình Nhà gái' : 'Gia đình Nhà trai'
+  const venueAddressText = isBrideSide
+    ? WEDDING_DATA.brideParents.address
+    : WEDDING_DATA.groomParents.address
+  const venueMapsUrl = isBrideSide
+    ? WEDDING_DATA.brideParents.mapsUrl
+    : WEDDING_DATA.groomParents.mapsUrl
+
+  useEffect(() => {
+    const el = guestNameRef.current
+    if (!el) return
+
+    const fitText = () => {
+      const maxWidth = el.parentElement?.clientWidth || 327
+      let size = 22
+      el.style.fontSize = `${size}px`
+      while (el.scrollWidth > maxWidth && size > 9) {
+        size -= 0.5
+        el.style.fontSize = `${size}px`
+      }
+      setGuestFontSize(size)
+    }
+
+    fitText()
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(fitText)
+    }
+  }, [guestName])
 
   useEffect(() => {
     const audio = new Audio(WEDDING_DATA.musicUrl)
@@ -406,7 +503,7 @@ export default function App() {
               <h3 className="ladi-headline">{WEDDING_DATA.timeText}</h3>
             </div>
             <div id="HEADLINE109" className="ladi-element ladi-animation-hidden">
-              <h3 className="ladi-headline">{WEDDING_DATA.venueShort}</h3>
+              <h3 className="ladi-headline">{venueShortText}</h3>
             </div>
             <div id="HEADLINE105" className="ladi-element ladi-animation-hidden">
               <h3 className="ladi-headline">
@@ -703,8 +800,21 @@ export default function App() {
             </div>
             <div id="HEADLINE9" className="ladi-element ladi-animation-hidden">
               <h3 className="ladi-headline">
-                kính mời THAM DỰ <br />
-                LỄ THÀNH HÔN CỦA CHÚNG TÔi <br />
+                TRÂN TRỌNG KÍNH MỜI <br />
+                <b
+                  ref={guestNameRef}
+                  className="bold"
+                  style={{
+                    fontSize: `${guestFontSize}px`,
+                    whiteSpace: 'nowrap',
+                    display: 'inline-block',
+                    maxWidth: '100%',
+                  }}
+                >
+                  {guestName}
+                </b>{' '}
+                <br />
+                TỚI DỰ BỮA CƠM THÂN MẬT CHUNG VUI CÙNG GIA ĐÌNH CHÚNG TÔI
               </h3>
             </div>
             <div id="HEADLINE10" className="ladi-element ladi-animation-hidden">
@@ -783,18 +893,15 @@ export default function App() {
               </h3>
             </div>
             <div id="HEADLINE19" className="ladi-element ladi-animation-hidden">
-              <h3 className="ladi-headline">
-                {WEDDING_DATA.venueLine1} <br />
-                {WEDDING_DATA.venueLine2}{' '}
-              </h3>
+              <h3 className="ladi-headline">{venueTitleText}</h3>
             </div>
             <div id="HEADLINE20" className="ladi-element">
               <h3 className="ladi-headline">
-                {WEDDING_DATA.groomParents.address} <br />
+                {venueAddressText} <br />
               </h3>
             </div>
             <a
-              href={WEDDING_DATA.mapsUrl}
+              href={venueMapsUrl}
               target="_blank"
               rel="noreferrer"
               id="GROUP13"

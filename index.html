@@ -10,6 +10,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script type="text/javascript">
       window.ladi_viewport = function(b) {
+        if (window.location.pathname.startsWith('/admin')) {
+          var jAdmin = document.getElementById("viewport");
+          if (jAdmin) {
+            jAdmin.setAttribute("content", "width=device-width, initial-scale=1");
+          }
+          return;
+        }
         var a = document;
         b = b ? b : 'innerWidth';
         var c = window[b];
@@ -181,12 +188,6 @@
         },
         "GROUP13": {
           "a": "group",
-          "cs": [{
-            "dr": "action",
-            "dv": "_blank",
-            "dw": "https://www.google.com/maps/search/?api=1&query=S%E1%BB%91%20nh%C3%A0%2029%2C%20T%E1%BB%95%207%2C%20Ph%C6%B0%E1%BB%9Dng%20Ph%E1%BB%A7%20L%C3%BD%2C%20Ninh%20B%C3%ACnh",
-            "a": "link"
-          }],
           "D": "pulse",
           "A": "1s"
         },

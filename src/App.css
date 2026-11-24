@@ -1437,6 +1437,10 @@ body {
         left: 37.158px;
       }
 
+      .bold {
+        font-weight: bold !important;
+      }
+
       #HEADLINE103>.ladi-headline {
         font-family: TESQSSRUdVTEFSLlRURg;
         font-size: 25px;
@@ -2531,7 +2535,7 @@ body {
       }
 
       #GROUP7 {
-        top: 48.7px;
+        top: 10px;
         left: 10px;
       }
 
@@ -2578,7 +2582,7 @@ body {
       }
 
       #HEADLINE9 {
-        top: 160.367px;
+        top: 130.367px;
         left: 46.5px;
       }
 
@@ -2766,7 +2770,7 @@ body {
       }
 
       #HEADLINE19 {
-        top: 628.7px;
+        top: 640.7px;
         left: -57px;
       }
 
@@ -2782,7 +2786,7 @@ body {
 
       #HEADLINE20 {
         width: 398px;
-        top: 713.7px;
+        top: 705.7px;
         left: 11px;
       }
 
@@ -2843,7 +2847,7 @@ body {
       }
 
       #GROUP6 {
-        top: 48.7px;
+        top: 10px;
         left: 221px;
       }
 

@@ -1,0 +1,48 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+
+export type GuestSide = 'groom' | 'bride'
+
+export interface Guest {
+  id: string
+  name: string
+  side: GuestSide
+  created_at?: string
+}
+
+const STORAGE_URL_KEY = 'wedding_supabase_url'
+const STORAGE_ANON_KEY = 'wedding_supabase_anon_key'
+
+export function getSupabaseConfig() {
+  const envUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
+  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+  const url = (envUrl || localStorage.getItem(STORAGE_URL_KEY) || '').trim()
+  const anonKey = (envKey || localStorage.getItem(STORAGE_ANON_KEY) || '').trim()
+  return { url, anonKey, isConfigured: Boolean(url && anonKey) }
+}
+
+export function saveSupabaseConfig(url: string, anonKey: string) {
+  localStorage.setItem(STORAGE_URL_KEY, url.trim())
+  localStorage.setItem(STORAGE_ANON_KEY, anonKey.trim())
+}
+
+export function createSupabaseClient(): SupabaseClient | null {
+  const { url, anonKey, isConfigured } = getSupabaseConfig()
+  if (!isConfigured) return null
+  return createClient(url, anonKey)
+}
+
+export const SUPABASE_SQL_SCHEMA = `create table if not exists public.guests (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  side text not null check (side in ('groom', 'bride')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.guests enable row level security;
+
+create policy "Allow public CRUD on guests"
+  on public.guests
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);`
