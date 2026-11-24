@@ -33,15 +33,16 @@ export const WEDDING_DATA = {
     father: 'Bố: Nguyễn Quang Tảo',
     mother: 'Mẹ: Nguyễn Thị Duyên',
     address: 'Số nhà 29 - Tổ 7 - Phường Phủ Lý - Ninh Bình',
-    mapsUrl:
-      'https://www.google.com/maps/search/?api=1&query=S%E1%BB%91%20nh%C3%A0%2029%2C%20T%E1%BB%95%207%2C%20Ph%C6%B0%E1%BB%9Dng%20Ph%E1%BB%A7%20L%C3%BD%2C%20Ninh%20B%C3%ACnh',
+    mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      '29 Trần Hưng Đạo, Phủ Lý, Ninh Bình, Việt Nam'
+    )}`,
   },
   brideParents: {
     father: 'Bố: Hoàng Đình Thụ',
     mother: 'Mẹ: Hoàng Thị Yên',
     address: 'Nghĩa Hảo - Phú Nghĩa - Chương Mỹ - Hà Nội',
-    mapsUrl:
-      'https://www.google.com/maps/search/?api=1&query=Ngh%C4%A9a%20H%E1%BA%A3o%2C%20Ph%C3%BA%20Ngh%C4%A9a%2C%20Ch%C6%B0%C6%A1ng%20M%E1%BB%B9%2C%20H%C3%A0%20N%E1%BB%99i',
+    mapsUrl: `https://www.google.com/maps/place/Nh%C3%A0+Th%E1%BB%A5+Y%C3%AAn/@20.9256963,105.6605239,19z/data=!4m6!3m5!1s0x31344f005a6a3abf:0x305800b39879656d!8m2!3d20.9256522!4d105.6611685!16s%2Fg%2F11yvz_kvnx?entry=ttu&g_ep=EgoyMDI2MTExOC4xIKXMDSoASAFQAw%3D%3D'
+    )}`,
   },
   musicUrl: bgMusicUrl,
 }
@@ -601,7 +602,7 @@ export default function App() {
                               </div>
                             </div>
                             <div id="HEADLINE170" className="ladi-element">
-                              <h3 className="ladi-headline">COUNTDOWN</h3>
+                              <h3 className="ladi-headline">ĐẾM NGƯỢC</h3>
                             </div>
                           </div>
                         </div>
@@ -656,20 +657,20 @@ export default function App() {
             <div id="GROUP92" className="ladi-element ladi-animation-hidden">
               <div className="ladi-group">
                 <div id="HEADLINE164" className="ladi-element ladi-animation-hidden">
-                  <h3 className="ladi-headline">
+                  <h3 className="ladi-headline" >
                     &amp; <br />
                   </h3>
                 </div>
                 <div id="GROUP91" className="ladi-element">
                   <div className="ladi-group">
                     <div id="HEADLINE165" className="ladi-element ladi-animation-hidden">
-                      <p className="ladi-headline">
+                      <p className="ladi-headline name-in-image" style={{bottom: 25}}>
                         {WEDDING_DATA.groomShort.toUpperCase()}
                         <br />
                       </p>
                     </div>
                     <div id="HEADLINE166" className="ladi-element ladi-animation-hidden">
-                      <h3 className="ladi-headline">
+                      <h3 className="ladi-headline name-in-image" style={{top: 25}}>
                         {WEDDING_DATA.brideShort.toUpperCase()} <br />
                       </h3>
                     </div>
@@ -696,7 +697,7 @@ export default function App() {
             </div>
             <div id="HEADLINE126" className="ladi-element ladi-animation-hidden">
               <h3 className="ladi-headline">
-                kính mời THAM DỰ <br />
+                KÍNH MỜI THAM DỰ <br />
                 LỄ THÀNH HÔN CỦA CHÚNG TÔi <br />
               </h3>
             </div>
@@ -958,30 +959,32 @@ export default function App() {
             <div id="GROUP32" className="ladi-element">
               <div className="ladi-group">
                 <div id="HEADLINE32" className="ladi-element ladi-animation-hidden">
-                  <h3 className="ladi-headline">December</h3>
+                  <h3 className="ladi-headline" style={{ whiteSpace: 'nowrap' }}>
+                    Tháng 12
+                  </h3>
                 </div>
                 <div id="GROUP22" className="ladi-element">
                   <div className="ladi-group">
                     <div id="HEADLINE33" className="ladi-element">
-                      <h3 className="ladi-headline">MON</h3>
+                      <h3 className="ladi-headline">T2</h3>
                     </div>
                     <div id="HEADLINE34" className="ladi-element">
-                      <h3 className="ladi-headline">TUE</h3>
+                      <h3 className="ladi-headline">T3</h3>
                     </div>
                     <div id="HEADLINE35" className="ladi-element">
-                      <h3 className="ladi-headline">WED</h3>
+                      <h3 className="ladi-headline">T4</h3>
                     </div>
                     <div id="HEADLINE36" className="ladi-element">
-                      <h3 className="ladi-headline">THU</h3>
+                      <h3 className="ladi-headline">T5</h3>
                     </div>
                     <div id="HEADLINE37" className="ladi-element">
-                      <h3 className="ladi-headline">FRI</h3>
+                      <h3 className="ladi-headline">T6</h3>
                     </div>
                     <div id="HEADLINE38" className="ladi-element">
-                      <h3 className="ladi-headline">SAT</h3>
+                      <h3 className="ladi-headline">T7</h3>
                     </div>
                     <div id="HEADLINE39" className="ladi-element">
-                      <h1 className="ladi-headline">SUN</h1>
+                      <h1 className="ladi-headline">CN</h1>
                     </div>
                   </div>
                 </div>
