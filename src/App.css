@@ -3326,7 +3326,7 @@ body {
 }
 
 #GROUP7 {
-  top: 10px;
+  top: 632px;
   left: 10px;
 }
 
@@ -3373,7 +3373,7 @@ body {
 }
 
 #HEADLINE9 {
-  top: 130.367px;
+  top: 25px;
   left: 46.5px;
 }
 
@@ -3384,7 +3384,7 @@ body {
 }
 
 #HEADLINE10 {
-  top: 244.367px;
+  top: 140px;
   left: -51px;
 }
 
@@ -3398,13 +3398,13 @@ body {
 }
 
 #HEADLINE11 {
-  top: 351.367px;
+  top: 247px;
   left: -51px;
 }
 
 #HEADLINE12 {
   width: 380px;
-  top: 310.367px;
+  top: 206px;
   left: 20px;
 }
 
@@ -3419,7 +3419,7 @@ body {
 #GROUP12 {
   width: 408px;
   height: 151px;
-  top: 447.7px;
+  top: 343px;
   left: -8px;
 }
 
@@ -3543,12 +3543,12 @@ body {
 }
 
 #HEADLINE17 {
-  top: 560.867px;
+  top: 456px;
   left: 54.5px;
 }
 
 #HEADLINE18 {
-  top: 596.7px;
+  top: 492px;
   left: 44.5px;
 }
 
@@ -3561,7 +3561,7 @@ body {
 }
 
 #HEADLINE19 {
-  top: 640.7px;
+  top: 525px;
   left: -57px;
 }
 
@@ -3577,7 +3577,7 @@ body {
 
 #HEADLINE20 {
   width: 398px;
-  top: 705.7px;
+  top: 575px;
   left: 11px;
 }
 
@@ -3638,7 +3638,7 @@ body {
 }
 
 #GROUP6 {
-  top: 10px;
+  top: 632px;
   left: 221px;
 }
 
@@ -4067,7 +4067,9 @@ body {
 #IMAGE100>.ladi-image>.ladi-image-background {
   width: 84px;
   height: 84px;
-}#IMAGE100>.ladi-image {
+}
+
+#IMAGE100>.ladi-image {
   filter: brightness(113%) hue-rotate(132deg);
 }
 
@@ -4172,7 +4174,9 @@ body {
 #IMAGE104>.ladi-image>.ladi-image-background {
   width: 71px;
   height: 71px;
-}#GROUP80 {
+}
+
+#GROUP80 {
   top: 338.128px;
   left: 30.5px;
 }
@@ -4182,7 +4186,9 @@ body {
   animation-delay: 1.4s;
   animation-duration: 1.4s;
   animation-iteration-count: 1;
-}#GROUP82 {
+}
+
+#GROUP82 {
   top: 435.829px;
   left: 34.5px;
 }
@@ -4192,7 +4198,9 @@ body {
   animation-delay: 1.4s;
   animation-duration: 1.5s;
   animation-iteration-count: 1;
-}#SECTION17 {
+}
+
+#SECTION17 {
   height: 720.851px;
 }
 
@@ -4601,7 +4609,7 @@ body {
 }
 
 #SECTION18 {
-  height: 388px;
+  height: 356px;
 }
 
 #BOX26 {
@@ -4678,7 +4686,9 @@ body {
   height: 30px;
   top: 5.5px;
   left: 366px;
-}#IMAGE122>.ladi-image,
+}
+
+#IMAGE122>.ladi-image,
 #IMAGE123>.ladi-image,
 #IMAGE124>.ladi-image {
   filter: hue-rotate(611deg);
@@ -4693,7 +4703,9 @@ body {
 #IMAGE123 {
   top: 6px;
   left: 342px;
-}#IMAGE124,
+}
+
+#IMAGE124,
 #IMAGE124>.ladi-image>.ladi-image-background {
   width: 36px;
   height: 36px;
@@ -4702,7 +4714,9 @@ body {
 #IMAGE124 {
   top: 0px;
   left: 304.5px;
-}#SECTION_POPUP {
+}
+
+#SECTION_POPUP {
   height: 0px;
 }
 
@@ -4734,7 +4748,9 @@ body {
   height: 250.4px;
   top: 0px;
   left: -4px;
-}#HEADLINE95,
+}
+
+#HEADLINE95,
 #HEADLINE96 {
   width: 351px;
 }
@@ -4773,12 +4789,16 @@ body {
 #IMAGE69 {
   width: 420px;
   height: 277.4px;
-}#IMAGE70 {
+}
+
+#IMAGE70 {
   width: 136.546px;
   height: 147.4px;
   top: 306.3px;
   left: 23px;
-}#GROUP55 {
+}
+
+#GROUP55 {
   width: 283px;
   height: 98.2px;
   top: 298.3px;
@@ -4837,7 +4857,9 @@ body {
   line-height: 1.6;
   color: rgb(109, 123, 64);
   text-align: left;
-}#IMAGE105,
+}
+
+#IMAGE105,
 #IMAGE105>.ladi-image>.ladi-image-background {
   width: 263px;
   height: 263px;
@@ -4846,7 +4868,9 @@ body {
 #IMAGE105 {
   top: -6px;
   left: -50px;
-}#IMAGE105>.ladi-image {
+}
+
+#IMAGE105>.ladi-image {
   transform: rotate(-16deg);
 }
 
@@ -4859,7 +4883,9 @@ body {
 #GROUP87 {
   top: 0px;
   left: 49.845px;
-}#IMAGE109>.ladi-image {
+}
+
+#IMAGE109>.ladi-image {
   transform: rotate(-21deg);
 }
 
@@ -4868,7 +4894,9 @@ body {
   height: 180.598px;
   top: 54.4625px;
   left: 36.8893px;
-}#IMAGE108>.ladi-image {
+}
+
+#IMAGE108>.ladi-image {
   transform: rotate(-12deg);
 }
 
