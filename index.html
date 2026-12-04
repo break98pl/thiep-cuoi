@@ -10,7 +10,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script type="text/javascript">
       window.ladi_viewport = function(b) {
-        if (window.location.pathname.startsWith('/admin')) {
+        if (/\/admin(\/|$)/.test(window.location.pathname)) {
           var jAdmin = document.getElementById("viewport");
           if (jAdmin) {
             jAdmin.setAttribute("content", "width=device-width, initial-scale=1");
@@ -62,17 +62,17 @@
     </script>
     <meta property="og:title" content="Quang Trung &#38; Thu Hằng" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/og-image.jpg" />
+    <meta property="og:image" content="https://break98pl.github.io/thiep-cuoi/og-image.jpg" />
     <meta property="og:description" content="Quang Trung &#38; Thu Hằng" />
     <meta name="format-detection" content="telephone=no" />
     <link rel="preconnect" href="https://fonts.googleapis.com/" crossorigin />
     <link rel="preconnect" href="https://fonts.gstatic.com/" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;700&display=swap" rel="stylesheet" type="text/css" />
-    <link rel="preload" href="/ladipagev3.min.js" as="script" />
+    <link rel="preload" href="%BASE_URL%ladipagev3.min.js" as="script" />
   </head>
   <body>
     <div id="root"></div>
-    <script src="/ladipagev3.min.js" type="text/javascript"></script>
+    <script src="%BASE_URL%ladipagev3.min.js" type="text/javascript"></script>
     <script id="script_event_data" type="application/json">
       {
         "SECTION1": {

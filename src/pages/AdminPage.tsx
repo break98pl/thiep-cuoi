@@ -187,9 +187,11 @@ export default function AdminPage() {
     setNotice(`Đã xóa "${guest.name}".`)
   }
 
+  const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
+
   const handleCopyInviteLink = (guest: Guest) => {
     const shortCode = getGuestShortCode(guest.id)
-    const url = `${window.location.origin}/${shortCode}`
+    const url = `${window.location.origin}${basePath}/${shortCode}`
     navigator.clipboard.writeText(url)
     setNotice(`Đã sao chép link thiệp mời cho "${guest.name}": ${url}`)
   }
@@ -434,7 +436,7 @@ export default function AdminPage() {
                               type="button"
                               className="admin-action-btn"
                               onClick={() => handleCopyInviteLink(guest)}
-                              title={`Sao chép ${window.location.origin}/${shortCode}`}
+                              title={`Sao chép ${window.location.origin}${basePath}/${shortCode}`}
                             >
                               Copy link
                             </button>
