@@ -37,7 +37,8 @@ export const WEDDING_DATA = {
   groomParents: {
     father: 'Bố: Nguyễn Quang Tảo',
     mother: 'Mẹ: Nguyễn Thị Duyên',
-    address: 'Số nhà 29 - Tổ 7 - Phường Phủ Lý - Ninh Bình',
+    time: '17:00',
+    address: 'SÂN VẬN ĐỘNG TP PHỦ LÝ CŨ \n Phố Trần Quốc Toản - Phường Phủ Lý - Ninh Bình',
     mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
       '29 Trần Hưng Đạo, Phủ Lý, Ninh Bình, Việt Nam'
     )}`,
@@ -45,9 +46,10 @@ export const WEDDING_DATA = {
   brideParents: {
     father: 'Bố: Hoàng Đình Thụ',
     mother: 'Mẹ: Hoàng Thị Yên',
+    time: '16:30',
     address: 'Nghĩa Hảo - Phú Nghĩa - Chương Mỹ - Hà Nội',
-    mapsUrl: `https://www.google.com/maps/place/Nh%C3%A0+Th%E1%BB%A5+Y%C3%AAn/@20.9256963,105.6605239,19z/data=!4m6!3m5!1s0x31344f005a6a3abf:0x305800b39879656d!8m2!3d20.9256522!4d105.6611685!16s%2Fg%2F11yvz_kvnx?entry=ttu&g_ep=EgoyMDI2MTExOC4xIKXMDSoASAFQAw%3D%3D'
-    )}`,
+    mapsUrl:
+      'https://www.google.com/maps/place/Nh%C3%A0+Th%E1%BB%A5+Y%C3%AAn/@20.9256963,105.6605239,19z/data=!4m6!3m5!1s0x31344f005a6a3abf:0x305800b39879656d!8m2!3d20.9256522!4d105.6611685!16s%2Fg%2F11yvz_kvnx?entry=ttu&g_ep=EgoyMDI2MTExOC4xIKXMDSoASAFQAw%3D%3D',
   },
   musicUrl: bgMusicUrl,
 }
@@ -116,7 +118,7 @@ const CALENDAR_ROWS = [
   },
 ]
 
-const GALLERY_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+const GALLERY_INDICES = Array.from({ length: 36 }, (_, i) => i)
 
 const DEFAULT_GUEST_NAME = 'Quý vị và gia đình'
 
@@ -126,7 +128,7 @@ export default function App() {
   const toParam = (searchParams.get('to') || searchParams.get('guest') || '').trim()
   const idParam = (searchParams.get('id') || '').trim()
   const sideParam = (searchParams.get('side') || '').trim()
-  const initialSide: GuestSide = sideParam === 'bride' ? 'bride' : 'groom'
+  const initialSide: GuestSide = sideParam === 'groom' ? 'groom' : 'bride'
 
   const [guestName, setGuestName] = useState<string>(toParam || DEFAULT_GUEST_NAME)
   const [guestSide, setGuestSide] = useState<GuestSide>(initialSide)
@@ -224,6 +226,9 @@ export default function App() {
   }, [codeParam, toParam, idParam, sideParam])
 
   const isBrideSide = guestSide === 'bride'
+  const eventTime = isBrideSide ? WEDDING_DATA.brideParents.time : WEDDING_DATA.groomParents.time
+  const timeText = `Vào lúc ${eventTime}`
+  const dayWithTime = `${eventTime}, thứ bảy`
   const venueShortText = isBrideSide ? 'Tại Gia đình Nhà gái' : 'Tại Gia đình Nhà trai'
   const venueTitleText = isBrideSide ? 'Gia đình Nhà gái' : 'Gia đình Nhà trai'
   const venueAddressText = isBrideSide
@@ -548,7 +553,7 @@ export default function App() {
               <div className="ladi-box ladi-transition" />
             </div>
             <div id="HEADLINE108" className="ladi-element ladi-animation-hidden">
-              <h3 className="ladi-headline">{WEDDING_DATA.timeText}</h3>
+              <h3 className="ladi-headline">{timeText}</h3>
             </div>
             <div id="HEADLINE109" className="ladi-element ladi-animation-hidden">
               <h3 className="ladi-headline">{venueShortText}</h3>
@@ -832,16 +837,6 @@ export default function App() {
                   <h3 className="ladi-headline">
                     {WEDDING_DATA.groomParents.father} <br />
                     {WEDDING_DATA.groomParents.mother} <br />
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        lineHeight: 1.5,
-                        display: 'inline-block',
-                        marginTop: '2px',
-                      }}
-                    >
-                      {WEDDING_DATA.groomParents.address}
-                    </span>
                   </h3>
                 </div>
               </div>
@@ -883,7 +878,7 @@ export default function App() {
               <div className="ladi-group">
                 <div id="HEADLINE13" className="ladi-element">
                   <h3 className="ladi-headline">
-                    {WEDDING_DATA.dayWithTime} <br />
+                    {dayWithTime} <br />
                   </h3>
                 </div>
                 <div id="GROUP11" className="ladi-element">
@@ -949,7 +944,7 @@ export default function App() {
               <h3 className="ladi-headline">{venueTitleText}</h3>
             </div>
             <div id="HEADLINE20" className="ladi-element">
-              <h3 className="ladi-headline">
+              <h3 className="ladi-headline" style={{ whiteSpace: 'pre-line' }}>
                 {venueAddressText} <br />
               </h3>
             </div>
@@ -984,16 +979,6 @@ export default function App() {
                   <h3 className="ladi-headline">
                     {WEDDING_DATA.brideParents.father} <br />
                     {WEDDING_DATA.brideParents.mother} <br />
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        lineHeight: 1.5,
-                        display: 'inline-block',
-                        marginTop: '2px',
-                      }}
-                    >
-                      {WEDDING_DATA.brideParents.address}
-                    </span>
                   </h3>
                 </div>
               </div>
