@@ -20,6 +20,6 @@ function copyIndexTo404(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: '/thiep-cuoi/',
+  base: '/',
   plugins: [react(), copyIndexTo404()],
 })
