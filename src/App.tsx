@@ -123,8 +123,9 @@ const GALLERY_INDICES = Array.from({ length: 36 }, (_, i) => i)
 const DEFAULT_GUEST_NAME = 'Quý vị và gia đình'
 
 export default function App() {
-  const { code: codeParam } = useParams<{ code?: string }>()
+  const { code: routeCode } = useParams<{ code?: string }>()
   const [searchParams] = useSearchParams()
+  const codeParam = (routeCode || searchParams.get('c') || '').trim()
   const toParam = (searchParams.get('to') || searchParams.get('guest') || '').trim()
   const idParam = (searchParams.get('id') || '').trim()
   const sideParam = (searchParams.get('side') || '').trim()

@@ -191,7 +191,7 @@ export default function AdminPage() {
 
   const handleCopyInviteLink = (guest: Guest) => {
     const shortCode = getGuestShortCode(guest.id)
-    const url = `${window.location.origin}${basePath}/${shortCode}`
+    const url = `${window.location.origin}${basePath}/?c=${shortCode}`
     navigator.clipboard.writeText(url)
     setNotice(`Đã sao chép link thiệp mời cho "${guest.name}": ${url}`)
   }
@@ -422,7 +422,7 @@ export default function AdminPage() {
                       <tr key={guest.id}>
                         <td>{idx + 1}</td>
                         <td>
-                          <code>/{shortCode}</code>
+                          <code>?c={shortCode}</code>
                         </td>
                         <td style={{ fontWeight: 600 }}>{guest.name}</td>
                         <td>
@@ -436,7 +436,7 @@ export default function AdminPage() {
                               type="button"
                               className="admin-action-btn"
                               onClick={() => handleCopyInviteLink(guest)}
-                              title={`Sao chép ${window.location.origin}${basePath}/${shortCode}`}
+                              title={`Sao chép ${window.location.origin}${basePath}/?c=${shortCode}`}
                             >
                               Copy link
                             </button>
