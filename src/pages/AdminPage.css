@@ -9,7 +9,7 @@
 }
 
 .admin-container {
-  max-width: 820px;
+  max-width: 960px;
   margin: 0 auto;
 }
 
@@ -246,6 +246,20 @@
   color: #ffffff;
 }
 
+.admin-subtoolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.admin-tab.small {
+  padding: 5px 11px;
+  font-size: 12.5px;
+}
+
 .admin-search {
   height: 36px;
   padding: 0 12px;
@@ -283,6 +297,55 @@
 
 .admin-table tr:hover td {
   background: #fafbf7;
+}
+
+.admin-table tr.row-invited td {
+  background: #f5f9f0;
+}
+
+.admin-table tr.row-invited:hover td {
+  background: #edf5e4;
+}
+
+.invited-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.invited-toggle.invited {
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #166534;
+}
+
+.invited-toggle.invited:hover:not(:disabled) {
+  background: #bbf7d0;
+}
+
+.invited-toggle.uninvited {
+  background: #ffffff;
+  border: 1px dashed #b9c2a2;
+  color: #6b7455;
+}
+
+.invited-toggle.uninvited:hover:not(:disabled) {
+  background: #f0f4e8;
+  border-style: solid;
+  border-color: #6d7b40;
+  color: #4d582b;
+}
+
+.invited-toggle:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .side-badge {

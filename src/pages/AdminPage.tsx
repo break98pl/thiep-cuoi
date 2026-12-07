@@ -25,7 +25,9 @@ export default function AdminPage() {
 
   // Filter & search
   const [filterSide, setFilterSide] = useState<'all' | GuestSide>('all')
+  const [filterInvited, setFilterInvited] = useState<'all' | 'invited' | 'uninvited'>('all')
   const [search, setSearch] = useState('')
+  const [togglingId, setTogglingId] = useState<string | null>(null)
 
   // Supabase connection config (supports .env or UI setup)
   const initialCfg = getSupabaseConfig()
@@ -187,6 +189,53 @@ export default function AdminPage() {
     setNotice(`Đã xóa "${guest.name}".`)
   }
 
+  const handleToggleInvited = async (guest: Guest) => {
+    const client = createSupabaseClient()
+    if (!client) {
+      setError('Vui lòng cấu hình Supabase URL và Anon Key trước.')
+      setShowConfig(true)
+      return
+    }
+
+    const nextInvited = !guest.is_invited
+    setTogglingId(guest.id)
+    setError(null)
+    setNotice(null)
+
+    // Optimistic update
+    setGuests((prev) =>
+      prev.map((g) => (g.id === guest.id ? { ...g, is_invited: nextInvited } : g))
+    )
+
+    const { error: updateErr } = await client
+      .from('guests')
+      .update({ is_invited: nextInvited })
+      .eq('id', guest.id)
+
+    setTogglingId(null)
+    if (updateErr) {
+      // Revert on failure
+      setGuests((prev) =>
+        prev.map((g) => (g.id === guest.id ? { ...g, is_invited: guest.is_invited } : g))
+      )
+      if (updateErr.message.includes('is_invited')) {
+        setError(
+          'Bảng guests trên Supabase chưa có cột is_invited. Hãy chạy câu lệnh SQL bên dưới trong Supabase SQL Editor rồi thử lại.'
+        )
+        setShowSql(true)
+      } else {
+        setError(`Không thể cập nhật trạng thái mời: ${updateErr.message}`)
+      }
+      return
+    }
+
+    setNotice(
+      nextInvited
+        ? `Đã đánh dấu "${guest.name}" là đã mời.`
+        : `Đã bỏ đánh dấu mời của "${guest.name}".`
+    )
+  }
+
   const basePath = import.meta.env.BASE_URL.replace(/\/$/, '')
 
   const handleCopyInviteLink = (guest: Guest) => {
@@ -200,16 +249,21 @@ export default function AdminPage() {
     const q = search.trim().toLowerCase()
     return guests.filter((g) => {
       if (filterSide !== 'all' && g.side !== filterSide) return false
+      if (filterInvited === 'invited' && !g.is_invited) return false
+      if (filterInvited === 'uninvited' && g.is_invited) return false
       if (q && !g.name.toLowerCase().includes(q)) return false
       return true
     })
-  }, [guests, filterSide, search])
+  }, [guests, filterSide, filterInvited, search])
 
   const counts = useMemo(() => {
     const groom = guests.filter((g) => g.side === 'groom').length
     const bride = guests.filter((g) => g.side === 'bride').length
-    return { total: guests.length, groom, bride }
-  }, [guests])
+    const scoped = filterSide === 'all' ? guests : guests.filter((g) => g.side === filterSide)
+    const invited = scoped.filter((g) => Boolean(g.is_invited)).length
+    const uninvited = scoped.length - invited
+    return { total: guests.length, groom, bride, invited, uninvited }
+  }, [guests, filterSide])
 
   return (
     <div className="admin-page">
@@ -397,29 +451,59 @@ export default function AdminPage() {
             />
           </div>
 
+          <div className="admin-subtoolbar">
+            <div className="admin-tabs">
+              <button
+                type="button"
+                className={`admin-tab small${filterInvited === 'all' ? ' active' : ''}`}
+                onClick={() => setFilterInvited('all')}
+              >
+                Tất cả trạng thái ({counts.invited + counts.uninvited})
+              </button>
+              <button
+                type="button"
+                className={`admin-tab small${filterInvited === 'uninvited' ? ' active' : ''}`}
+                onClick={() => setFilterInvited('uninvited')}
+              >
+                Chưa mời ({counts.uninvited})
+              </button>
+              <button
+                type="button"
+                className={`admin-tab small${filterInvited === 'invited' ? ' active' : ''}`}
+                onClick={() => setFilterInvited('invited')}
+              >
+                Đã mời ({counts.invited})
+              </button>
+            </div>
+          </div>
+
           <div className="admin-table-wrap">
             {loading ? (
               <div className="admin-empty">Đang tải danh sách khách mời...</div>
             ) : filteredGuests.length === 0 ? (
               <div className="admin-empty">
-                Chưa có khách mời nào trong danh sách. Hãy thêm khách mời ở biểu mẫu bên trên!
+                {guests.length === 0
+                  ? 'Chưa có khách mời nào trong danh sách. Hãy thêm khách mời ở biểu mẫu bên trên!'
+                  : 'Không có khách mời nào phù hợp với bộ lọc hiện tại.'}
               </div>
             ) : (
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th style={{ width: '56px' }}>STT</th>
+                    <th style={{ width: '52px' }}>STT</th>
                     <th style={{ width: '90px' }}>Mã link</th>
                     <th>Tên người mời</th>
-                    <th style={{ width: '170px' }}>Khách của</th>
-                    <th style={{ width: '230px', textAlign: 'right' }}>Thao tác</th>
+                    <th style={{ width: '155px' }}>Khách của</th>
+                    <th style={{ width: '125px' }}>Trạng thái</th>
+                    <th style={{ width: '215px', textAlign: 'right' }}>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredGuests.map((guest, idx) => {
                     const shortCode = getGuestShortCode(guest.id)
+                    const isInvited = Boolean(guest.is_invited)
                     return (
-                      <tr key={guest.id}>
+                      <tr key={guest.id} className={isInvited ? 'row-invited' : undefined}>
                         <td>{idx + 1}</td>
                         <td>
                           <code>?c={shortCode}</code>
@@ -429,6 +513,17 @@ export default function AdminPage() {
                           <span className={`side-badge ${guest.side}`}>
                             {guest.side === 'groom' ? 'Khách của Chú rể' : 'Khách của Cô dâu'}
                           </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className={`invited-toggle ${isInvited ? 'invited' : 'uninvited'}`}
+                            onClick={() => handleToggleInvited(guest)}
+                            disabled={togglingId === guest.id}
+                            title={isInvited ? 'Bấm để bỏ đánh dấu đã mời' : 'Bấm để đánh dấu đã mời'}
+                          >
+                            {isInvited ? '✓ Đã mời' : '○ Chưa mời'}
+                          </button>
                         </td>
                         <td>
                           <div className="admin-row-actions">

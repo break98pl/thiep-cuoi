@@ -6,6 +6,7 @@ export interface Guest {
   id: string
   name: string
   side: GuestSide
+  is_invited?: boolean
   created_at?: string
 }
 
@@ -52,10 +53,12 @@ export const SUPABASE_SQL_SCHEMA = `create table if not exists public.guests (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   side text not null check (side in ('groom', 'bride')),
+  is_invited boolean not null default false,
   created_at timestamptz not null default now()
 );
 
 alter table public.guests drop column if exists code;
+alter table public.guests add column if not exists is_invited boolean not null default false;
 
 alter table public.guests enable row level security;
 
