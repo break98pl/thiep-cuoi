@@ -63,6 +63,7 @@ interface ActivePadPlayer {
   stopping?: boolean
   audio?: HTMLAudioElement
   synth?: SynthPlayback
+  rampTimer?: number
 }
 
 interface SyncState {
@@ -88,7 +89,37 @@ const GROUP_INFO: Record<TrackGroupKey, { name: string; empty?: string }> = {
   temp: { name: '⏳ Nhạc thêm tạm', empty: '' },
 }
 
-const audioPipelineMap = new WeakMap<HTMLAudioElement, AudioPipeline>()
+const globalScope = globalThis as unknown as {
+  __mpAudioPipelineMap?: WeakMap<HTMLAudioElement, AudioPipeline>
+}
+const audioPipelineMap =
+  globalScope.__mpAudioPipelineMap ||
+  (globalScope.__mpAudioPipelineMap = new WeakMap<HTMLAudioElement, AudioPipeline>())
+
+function perceptualDuckGain(ratio: number): number {
+  const clamped = Math.max(0, Math.min(1, ratio))
+  if (clamped <= 0) return 0
+  if (clamped >= 1) return 1
+  // Đường cong logarit giúp mức 15% nghe thực sự nhỏ rõ rệt dưới nhạc nghi lễ
+  return Math.pow(clamped, 1.6)
+}
+
+function scheduleParamRamp(param: AudioParam, now: number, target: number, seconds: number) {
+  const current = param.value
+  const withHold = param as AudioParam & { cancelAndHoldAtTime?: (t: number) => AudioParam }
+  if (typeof withHold.cancelAndHoldAtTime === 'function') {
+    try {
+      withHold.cancelAndHoldAtTime(now)
+    } catch {
+      param.cancelScheduledValues(now)
+      param.setValueAtTime(current, now)
+    }
+  } else {
+    param.cancelScheduledValues(now)
+    param.setValueAtTime(current, now)
+  }
+  param.linearRampToValueAtTime(target, now + Math.max(0.02, seconds))
+}
 
 async function walkDirectory(
   dir: DirHandleLike,
@@ -385,45 +416,65 @@ export default function MusicPage() {
   const fadeTo = useCallback((v: number, ms: number) => {
     const audio = audioRef.current
     if (!audio) return
+    fadeVolRef.current = v
     const pipe = audioPipelineMap.get(audio)
     if (pipe) {
-      const now = pipe.ctx.currentTime
-      pipe.gain.gain.cancelScheduledValues(now)
-      pipe.gain.gain.setValueAtTime(pipe.gain.gain.value, now)
-      pipe.gain.gain.linearRampToValueAtTime(v, now + ms / 1000)
+      const apply = () => {
+        const now = pipe.ctx.currentTime
+        scheduleParamRamp(pipe.gain.gain, now, v, ms / 1000)
+      }
+      if (pipe.ctx.state === 'suspended') {
+        pipe.ctx.resume().then(apply).catch(apply)
+      } else {
+        apply()
+      }
     } else {
-      fadeVolRef.current = v
       audio.volume = Math.max(0, Math.min(1, v * duckLevelRef.current))
     }
   }, [])
 
-  const setDuck = useCallback((on: boolean, level?: number) => {
+  const setDuck = useCallback((on: boolean, level?: number, customMs?: number) => {
     const audio = audioRef.current
     duckedRef.current = on
     setIsDucked(on)
-    const target = on ? Math.max(0, Math.min(1, level == null ? 0.15 : level)) : 1
-    const ms = on ? 600 : 1500
+    const rawLevel = on ? Math.max(0, Math.min(1, level == null ? 0.15 : level)) : 1
+    const target = on ? perceptualDuckGain(rawLevel) : 1
+    const ms = customMs ?? (on ? 450 : 1200)
     duckLevelRef.current = target
     if (!audio) return
+
     const pipe = audioPipelineMap.get(audio)
     if (pipe) {
-      const now = pipe.ctx.currentTime
-      pipe.duckGain.gain.cancelScheduledValues(now)
-      pipe.duckGain.gain.setValueAtTime(pipe.duckGain.gain.value, now)
-      pipe.duckGain.gain.linearRampToValueAtTime(target, now + ms / 1000)
+      const apply = () => {
+        const now = pipe.ctx.currentTime
+        scheduleParamRamp(pipe.duckGain.gain, now, target, ms / 1000)
+      }
+      if (pipe.ctx.state === 'suspended') {
+        pipe.ctx.resume().then(apply).catch(apply)
+      } else {
+        apply()
+      }
+      audio.muted = false
     } else {
       if (duckTimerRef.current) window.clearInterval(duckTimerRef.current)
+      // Trên iOS Safari audio.volume bị bỏ qua: nếu mức 0% thì tắt tiếng bằng muted
+      if (on && rawLevel <= 0) {
+        audio.muted = true
+        audio.volume = 0
+        return
+      }
+      audio.muted = false
       const from = audio.volume
       const to = Math.max(0, Math.min(1, fadeVolRef.current * target))
       const t0 = performance.now()
       duckTimerRef.current = window.setInterval(() => {
-        const k = Math.min(1, (performance.now() - t0) / ms)
-        audio.volume = from + (to - from) * k
+        const k = Math.min(1, (performance.now() - t0) / Math.max(1, ms))
+        audio.volume = Math.max(0, Math.min(1, from + (to - from) * k))
         if (k >= 1 && duckTimerRef.current) {
           window.clearInterval(duckTimerRef.current)
           duckTimerRef.current = null
         }
-      }, 40)
+      }, 30)
     }
   }, [])
 
@@ -500,13 +551,20 @@ export default function MusicPage() {
       pipe.ctx.resume().catch(() => {})
     }
     if (pauseTimerRef.current) window.clearTimeout(pauseTimerRef.current)
-    if (pipe) pipe.gain.gain.value = 0
+    if (pipe) {
+      const now = pipe.ctx.currentTime
+      pipe.gain.gain.cancelScheduledValues(now)
+      pipe.gain.gain.setValueAtTime(0, now)
+    }
     const p = audio.play()
     if (p && typeof p.then === 'function') {
       p.then(
         () => {
           setNeedTap(false)
           fadeTo(1, 1500)
+          if (autoDuckRef.current && padsPlaying()) {
+            setDuck(true, duckPercentRef.current / 100)
+          }
         },
         (err: DOMException) => {
           if (err && err.name === 'NotAllowedError') waitForTap()
@@ -515,8 +573,11 @@ export default function MusicPage() {
       )
     } else {
       fadeTo(1, 1500)
+      if (autoDuckRef.current && padsPlaying()) {
+        setDuck(true, duckPercentRef.current / 100)
+      }
     }
-  }, [ensurePipeline, fadeTo, skipBroken, waitForTap])
+  }, [ensurePipeline, fadeTo, padsPlaying, setDuck, skipBroken, waitForTap])
   playRef.current = play
 
   const pause = useCallback(() => {
@@ -1467,14 +1528,27 @@ export default function MusicPage() {
   }, [loadTrack])
 
   // ---------- Ceremony Sound Pads ----------
-  const rampAudioVol = (a: HTMLAudioElement, to: number, ms: number, done?: () => void) => {
+  const rampAudioVol = (
+    pl: ActivePadPlayer,
+    a: HTMLAudioElement,
+    to: number,
+    ms: number,
+    done?: () => void
+  ) => {
+    if (pl.rampTimer) {
+      window.clearInterval(pl.rampTimer)
+      pl.rampTimer = undefined
+    }
     const from = a.volume
     const t0 = performance.now()
-    const tm = window.setInterval(() => {
+    pl.rampTimer = window.setInterval(() => {
       const k = Math.min(1, (performance.now() - t0) / ms)
       a.volume = Math.max(0, Math.min(1, from + (to - from) * k))
       if (k >= 1) {
-        window.clearInterval(tm)
+        if (pl.rampTimer) {
+          window.clearInterval(pl.rampTimer)
+          pl.rampTimer = undefined
+        }
         if (done) done()
       }
     }, 30)
@@ -1482,6 +1556,10 @@ export default function MusicPage() {
 
   const endPad = useCallback(
     (id: string, pl: ActivePadPlayer) => {
+      if (pl.rampTimer) {
+        window.clearInterval(pl.rampTimer)
+        pl.rampTimer = undefined
+      }
       if (padPlayersRef.current[id] !== pl) return
       delete padPlayersRef.current[id]
       setPlayingPadIds((prev) => {
@@ -1496,7 +1574,7 @@ export default function MusicPage() {
   )
 
   const stopPad = useCallback(
-    (id: string) => {
+    (id: string, skipUnduck = false) => {
       const pl = padPlayersRef.current[id]
       if (!pl || pl.stopping) return
       pl.stopping = true
@@ -1507,7 +1585,7 @@ export default function MusicPage() {
       })
       if (pl.audio) {
         const a = pl.audio
-        rampAudioVol(a, 0, 700, () => {
+        rampAudioVol(pl, a, 0, 700, () => {
           a.pause()
           endPad(id, pl)
         })
@@ -1517,7 +1595,7 @@ export default function MusicPage() {
       } else {
         endPad(id, pl)
       }
-      if (!padsPlaying() && duckedRef.current) setDuck(false)
+      if (!skipUnduck && !padsPlaying() && duckedRef.current) setDuck(false)
     },
     [endPad, padsPlaying, setDuck]
   )
@@ -1538,7 +1616,7 @@ export default function MusicPage() {
 
       if (mode === 'music') {
         Object.keys(padPlayersRef.current).forEach((k) => {
-          if (padPlayersRef.current[k]?.mode === 'music') stopPad(k)
+          if (padPlayersRef.current[k]?.mode === 'music') stopPad(k, true)
         })
       }
 
@@ -1567,6 +1645,7 @@ export default function MusicPage() {
       const tryUrlAt = (urlIndex: number) => {
         if (urlIndex >= candidateUrls.length) {
           if (startSynthFallback()) return
+          if (!padsPlaying() && duckedRef.current) setDuck(false)
           toast(`Chưa có file nhạc cho “${def.name}” (Chuột phải vào pad để gán file nhạc)`)
           return
         }
@@ -1579,6 +1658,7 @@ export default function MusicPage() {
         a.addEventListener('ended', () => endPad(id, pl))
         a.addEventListener('error', () => {
           if (padPlayersRef.current[id] === pl) {
+            if (pl.rampTimer) window.clearInterval(pl.rampTimer)
             delete padPlayersRef.current[id]
             setPlayingPadIds((prev) => {
               const next = { ...prev }
@@ -1604,7 +1684,7 @@ export default function MusicPage() {
             }
           })
         }
-        if (mode === 'music') rampAudioVol(a, 1, 400)
+        if (mode === 'music') rampAudioVol(pl, a, 1, 400)
         setPlayingPadIds((prev) => ({ ...prev, [id]: true }))
         const mainAudio = audioRef.current
         if (autoDuckRef.current && mainAudio && !mainAudio.paused) {
@@ -1614,7 +1694,7 @@ export default function MusicPage() {
 
       tryUrlAt(0)
     },
-    [endPad, setDuck, stopPad, toast]
+    [endPad, padsPlaying, setDuck, stopPad, toast]
   )
 
   const togglePad = useCallback(
@@ -2388,7 +2468,7 @@ export default function MusicPage() {
               onChange={(e) => {
                 const val = Number(e.target.value)
                 setDuckPercent(val)
-                if (duckedRef.current) setDuck(true, val / 100)
+                if (duckedRef.current) setDuck(true, val / 100, 120)
               }}
             />
             <span>{duckPercent}%</span>
