@@ -8,7 +8,6 @@ import {
   COUPLE_DISPLAY,
   coverFor,
   fmtTime,
-  GALLERY_PHOTOS,
   getPadUrls,
   GROUP_COLORS,
   HERO_COVER,
@@ -162,10 +161,6 @@ export default function MusicPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const padFileInputRef = useRef<HTMLInputElement | null>(null)
   const assignPadTargetRef = useRef<string | null>(null)
-
-  // Background crossfade layers
-  const [bgLayers, setBgLayers] = useState<[string, string]>(['', ''])
-  const [bgFront, setBgFront] = useState<0 | 1>(0)
 
   // Persistent track CRUD source states
   const [baseWebTracks, setBaseWebTracks] = useState<TrackItem[]>([])
@@ -2561,37 +2556,6 @@ export default function MusicPage() {
     [toast]
   )
 
-  // ---------- Background slideshow (lightweight on iOS/mobile to avoid GPU OOM reloads) ----------
-  useEffect(() => {
-    const fullPool = GALLERY_PHOTOS.length ? [...GALLERY_PHOTOS] : [HERO_COVER]
-    fullPool.sort(() => Math.random() - 0.5)
-    // Trên iOS/mobile chỉ xoay vòng tối đa 6 ảnh và chu kỳ chậm hơn để không tràn RAM GPU Safari
-    const pool = IS_MOBILE ? fullPool.slice(0, 6) : fullPool
-    let photoIdx = 0
-    let front: 0 | 1 = 0
-    let cancelled = false
-
-    const nextBg = () => {
-      if (document.hidden) return
-      const url = pool[photoIdx++ % pool.length]
-      const img = new Image()
-      img.onload = () => {
-        if (cancelled) return
-        front = front === 0 ? 1 : 0
-        setBgLayers((prev) => (front === 0 ? [url, prev[1]] : [prev[0], url]))
-        setBgFront(front)
-      }
-      img.src = url
-    }
-
-    nextBg()
-    const timer = window.setInterval(nextBg, IS_MOBILE ? 25000 : 9000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [])
-
   // ---------- Caption interval ----------
   useEffect(() => {
     const timer = window.setInterval(() => showCaption(false), 7000)
@@ -3133,18 +3097,6 @@ export default function MusicPage() {
 
   return (
     <div ref={rootRef} className={rootClassName}>
-      {/* Nền ảnh cưới mờ chuyển dần */}
-      <div className="mp-bg" aria-hidden="true">
-        <div
-          className={`mp-bg-layer${bgFront === 0 ? ' on' : ''}`}
-          style={bgLayers[0] ? { backgroundImage: `url('${bgLayers[0]}')` } : undefined}
-        />
-        <div
-          className={`mp-bg-layer${bgFront === 1 ? ' on' : ''}`}
-          style={bgLayers[1] ? { backgroundImage: `url('${bgLayers[1]}')` } : undefined}
-        />
-      </div>
-
       {/* Sân khấu chính: đĩa than + thông tin bài hát */}
       <main className="mp-stage">
         <div className="mp-disc-wrap">
