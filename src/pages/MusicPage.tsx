@@ -30,6 +30,19 @@ import {
   WEDDING_LINES,
 } from '../lib/musicConfig'
 import {
+  clearCloudOverridesAndDeleted,
+  type CloudPadRow,
+  type CloudTrackRow,
+  deleteCloudAudioFile,
+  deleteCloudPad,
+  deleteCloudTrack,
+  fetchCloudMusicState,
+  saveCloudDeletedIds,
+  uploadAudioToCloud,
+  upsertCloudPad,
+  upsertCloudTrack,
+} from '../lib/musicCloud'
+import {
   dbDo,
   loadDeletedTrackIds,
   lsStore,
@@ -41,6 +54,7 @@ import {
   type StoredTrackOverride,
   type SynthPlayback,
 } from '../lib/musicStorage'
+import { createSupabaseClient, MUSIC_SUPABASE_SQL_SCHEMA } from '../lib/supabase'
 import './MusicPage.css'
 
 interface DirHandleLike {
@@ -95,14 +109,6 @@ const globalScope = globalThis as unknown as {
 const audioPipelineMap =
   globalScope.__mpAudioPipelineMap ||
   (globalScope.__mpAudioPipelineMap = new WeakMap<HTMLAudioElement, AudioPipeline>())
-
-function perceptualDuckGain(ratio: number): number {
-  const clamped = Math.max(0, Math.min(1, ratio))
-  if (clamped <= 0) return 0
-  if (clamped >= 1) return 1
-  // Đường cong logarit giúp mức 15% nghe thực sự nhỏ rõ rệt dưới nhạc nghi lễ
-  return Math.pow(clamped, 1.6)
-}
 
 function scheduleParamRamp(param: AudioParam, now: number, target: number, seconds: number) {
   const current = param.value
@@ -167,6 +173,26 @@ export default function MusicPage() {
   const localTracksRef = useRef(localTracks)
   localTracksRef.current = localTracks
 
+  // Cloud sync (Supabase Database + Storage) state
+  const [cloudStatus, setCloudStatus] = useState<'loading' | 'ready' | 'needs-setup' | 'offline'>(
+    'loading'
+  )
+  const [cloudTracks, setCloudTracks] = useState<CloudTrackRow[]>([])
+  const [cloudPads, setCloudPads] = useState<Record<string, CloudPadRow>>({})
+  const [cloudError, setCloudError] = useState<string | null>(null)
+  const [cloudModalOpen, setCloudModalOpen] = useState(false)
+  const [cloudBusy, setCloudBusy] = useState(false)
+  const [cloudSqlCopied, setCloudSqlCopied] = useState(false)
+
+  const cloudStatusRef = useRef(cloudStatus)
+  cloudStatusRef.current = cloudStatus
+  const cloudTracksRef = useRef(cloudTracks)
+  cloudTracksRef.current = cloudTracks
+  const cloudPadsRef = useRef(cloudPads)
+  cloudPadsRef.current = cloudPads
+  const cloudModalOpenRef = useRef(cloudModalOpen)
+  cloudModalOpenRef.current = cloudModalOpen
+
   // Track Add / Edit modal state
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingTrack, setEditingTrack] = useState<TrackItem | null>(null)
@@ -179,17 +205,50 @@ export default function MusicPage() {
   const [formDedication, setFormDedication] = useState('')
   const [formLrc, setFormLrc] = useState('')
   const [formError, setFormError] = useState('')
+  const [formSaving, setFormSaving] = useState(false)
   const editorOpenRef = useRef(editorOpen)
   editorOpenRef.current = editorOpen
 
+  const defaultTrackIds = useMemo(() => {
+    const s = new Set<string>()
+    BUILTIN_TRACKS.forEach((t) => s.add(t.id))
+    baseWebTracks.forEach((t) => s.add(t.id))
+    return s
+  }, [baseWebTracks])
+  const defaultTrackIdsRef = useRef(defaultTrackIds)
+  defaultTrackIdsRef.current = defaultTrackIds
+
   const groups = useMemo<Record<TrackGroupKey, TrackItem[]>>(() => {
     const deletedSet = new Set(deletedIds)
+    const cloudMap = new Map(cloudTracks.map((r) => [r.id, r]))
     const main: TrackItem[] = []
     const web: TrackItem[] = []
     const temp: TrackItem[] = []
 
     const applyDefault = (t: TrackItem) => {
       if (deletedSet.has(t.id)) return
+      const cloudRow = cloudMap.get(t.id)
+      if (cloudRow) {
+        const targetGroup = cloudRow.group_key === 'web' ? 'web' : 'main'
+        const merged: TrackItem = {
+          ...t,
+          title: cloudRow.title,
+          artist: cloudRow.artist,
+          credit: undefined,
+          dedication: cloudRow.dedication || undefined,
+          lrc: cloudRow.lrc !== null && cloudRow.lrc !== undefined ? cloudRow.lrc : t.lrc,
+          src: cloudRow.audio_url || t.src,
+          sourceUrl: cloudRow.audio_url || undefined,
+          storagePath: cloudRow.storage_path || undefined,
+          fileName: cloudRow.file_name || undefined,
+          group: targetGroup,
+          cloud: true,
+        }
+        if (targetGroup === 'main') main.push(merged)
+        else web.push(merged)
+        return
+      }
+
       const ov = overrideMap[t.id]
       if (ov) {
         const targetGroup = ov.group === 'web' ? 'web' : 'main'
@@ -221,8 +280,34 @@ export default function MusicPage() {
     BUILTIN_TRACKS.forEach(applyDefault)
     baseWebTracks.forEach(applyDefault)
 
+    // Cloud-hosted custom tracks (synced across all devices)
+    cloudTracks.forEach((row) => {
+      if (defaultTrackIds.has(row.id)) return
+      const item: TrackItem = {
+        id: row.id,
+        title: row.title,
+        artist: row.artist,
+        dedication: row.dedication || undefined,
+        lrc: row.lrc || undefined,
+        src: row.audio_url,
+        sourceUrl: row.audio_url,
+        storagePath: row.storage_path || undefined,
+        fileName: row.file_name || undefined,
+        cover: coverFor(row.file_name || row.title),
+        group: row.group_key,
+        user: true,
+        custom: true,
+        cloud: true,
+      }
+      if (row.group_key === 'main') main.push(item)
+      else if (row.group_key === 'web') web.push(item)
+      else temp.push(item)
+    })
+
+    // Local-only IndexedDB custom tracks not yet pushed to cloud
     const sortedCustom = [...customTrackRecs].sort((a, b) => a.added - b.added)
     sortedCustom.forEach((rec) => {
+      if (cloudMap.has(rec.id)) return
       const src = customBlobUrls[rec.id] || rec.url || ''
       const item: TrackItem = {
         id: rec.id,
@@ -247,8 +332,10 @@ export default function MusicPage() {
     return { main, web, local: localTracks, temp }
   }, [
     baseWebTracks,
+    cloudTracks,
     customBlobUrls,
     customTrackRecs,
+    defaultTrackIds,
     deletedIds,
     localTracks,
     overrideBlobUrls,
@@ -279,7 +366,7 @@ export default function MusicPage() {
 
   const [isPlaying, setIsPlaying] = useState(false)
   const [needTap, setNeedTap] = useState(false)
-  const [isDucked, setIsDucked] = useState(false)
+  const [pausedByPad, setPausedByPad] = useState(false)
   const [isIdle, setIsIdle] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [repeatOne, setRepeatOne] = useState(false)
@@ -329,12 +416,9 @@ export default function MusicPage() {
   const toastTimerRef = useRef<number | null>(null)
 
   // Pads state
-  const [autoDuck, setAutoDuck] = useState(true)
-  const [duckPercent, setDuckPercent] = useState(15)
-  const autoDuckRef = useRef(autoDuck)
-  autoDuckRef.current = autoDuck
-  const duckPercentRef = useRef(duckPercent)
-  duckPercentRef.current = duckPercent
+  const [autoPauseOnPad, setAutoPauseOnPad] = useState(true)
+  const autoPauseOnPadRef = useRef(autoPauseOnPad)
+  autoPauseOnPadRef.current = autoPauseOnPad
 
   const [playingPadIds, setPlayingPadIds] = useState<Record<string, boolean>>({})
   const [padProgress, setPadProgress] = useState<Record<string, number>>({})
@@ -351,10 +435,8 @@ export default function MusicPage() {
   const failCountRef = useRef(0)
   const skipTimerRef = useRef<number | null>(null)
   const pauseTimerRef = useRef<number | null>(null)
-  const fadeVolRef = useRef(1)
-  const duckLevelRef = useRef(1)
-  const duckedRef = useRef(false)
-  const duckTimerRef = useRef<number | null>(null)
+  const padPauseTimerRef = useRef<number | null>(null)
+  const pausedByPadRef = useRef(false)
   const tapArmedRef = useRef(false)
   const firstLoadRef = useRef(true)
 
@@ -396,7 +478,7 @@ export default function MusicPage() {
       const src = ctx.createMediaElementSource(audio)
       const gain = ctx.createGain()
       const duckGain = ctx.createGain()
-      duckGain.gain.value = duckLevelRef.current
+      duckGain.gain.value = 1
       const analyser = ctx.createAnalyser()
       analyser.fftSize = 256
       analyser.smoothingTimeConstant = 0.75
@@ -416,7 +498,6 @@ export default function MusicPage() {
   const fadeTo = useCallback((v: number, ms: number) => {
     const audio = audioRef.current
     if (!audio) return
-    fadeVolRef.current = v
     const pipe = audioPipelineMap.get(audio)
     if (pipe) {
       const apply = () => {
@@ -429,52 +510,7 @@ export default function MusicPage() {
         apply()
       }
     } else {
-      audio.volume = Math.max(0, Math.min(1, v * duckLevelRef.current))
-    }
-  }, [])
-
-  const setDuck = useCallback((on: boolean, level?: number, customMs?: number) => {
-    const audio = audioRef.current
-    duckedRef.current = on
-    setIsDucked(on)
-    const rawLevel = on ? Math.max(0, Math.min(1, level == null ? 0.15 : level)) : 1
-    const target = on ? perceptualDuckGain(rawLevel) : 1
-    const ms = customMs ?? (on ? 450 : 1200)
-    duckLevelRef.current = target
-    if (!audio) return
-
-    const pipe = audioPipelineMap.get(audio)
-    if (pipe) {
-      const apply = () => {
-        const now = pipe.ctx.currentTime
-        scheduleParamRamp(pipe.duckGain.gain, now, target, ms / 1000)
-      }
-      if (pipe.ctx.state === 'suspended') {
-        pipe.ctx.resume().then(apply).catch(apply)
-      } else {
-        apply()
-      }
-      audio.muted = false
-    } else {
-      if (duckTimerRef.current) window.clearInterval(duckTimerRef.current)
-      // Trên iOS Safari audio.volume bị bỏ qua: nếu mức 0% thì tắt tiếng bằng muted
-      if (on && rawLevel <= 0) {
-        audio.muted = true
-        audio.volume = 0
-        return
-      }
-      audio.muted = false
-      const from = audio.volume
-      const to = Math.max(0, Math.min(1, fadeVolRef.current * target))
-      const t0 = performance.now()
-      duckTimerRef.current = window.setInterval(() => {
-        const k = Math.min(1, (performance.now() - t0) / Math.max(1, ms))
-        audio.volume = Math.max(0, Math.min(1, from + (to - from) * k))
-        if (k >= 1 && duckTimerRef.current) {
-          window.clearInterval(duckTimerRef.current)
-          duckTimerRef.current = null
-        }
-      }, 30)
+      audio.volume = Math.max(0, Math.min(1, v))
     }
   }, [])
 
@@ -482,8 +518,44 @@ export default function MusicPage() {
   const loadTrackRef = useRef<(i: number, autoplay: boolean) => void>(() => {})
   const playRef = useRef<() => void>(() => {})
   const pauseRef = useRef<() => void>(() => {})
-  const stopAllPadsRef = useRef<() => void>(() => {})
+  const stopAllPadsRef = useRef<(skipResume?: boolean) => void>(() => {})
   const askLocalPermissionRef = useRef<() => void>(() => {})
+
+  const pauseForPad = useCallback(() => {
+    const audio = audioRef.current
+    if (!audio || !autoPauseOnPadRef.current) return
+    if (pausedByPadRef.current) return
+    // Chỉ tạm dừng nếu nhạc nền đang phát (và không phải đang trong quá trình tự pause bằng tay)
+    if (audio.paused || pauseTimerRef.current) return
+
+    pausedByPadRef.current = true
+    setPausedByPad(true)
+    fadeTo(0, 300)
+    if (padPauseTimerRef.current) window.clearTimeout(padPauseTimerRef.current)
+    padPauseTimerRef.current = window.setTimeout(() => {
+      padPauseTimerRef.current = null
+      if (pausedByPadRef.current) {
+        audio.pause()
+      }
+    }, 300)
+  }, [fadeTo])
+
+  const resumeFromPad = useCallback(() => {
+    if (!pausedByPadRef.current) return
+    pausedByPadRef.current = false
+    setPausedByPad(false)
+    if (padPauseTimerRef.current) {
+      window.clearTimeout(padPauseTimerRef.current)
+      padPauseTimerRef.current = null
+    }
+    const audio = audioRef.current
+    if (!audio) return
+    if (audio.paused) {
+      playRef.current()
+    } else {
+      fadeTo(1, 600)
+    }
+  }, [fadeTo])
 
   const padsPlaying = useCallback(() => {
     return Object.values(padPlayersRef.current).some((p) => !p.stopping)
@@ -550,7 +622,18 @@ export default function MusicPage() {
     if (pipe && pipe.ctx.state === 'suspended') {
       pipe.ctx.resume().catch(() => {})
     }
-    if (pauseTimerRef.current) window.clearTimeout(pauseTimerRef.current)
+    if (pauseTimerRef.current) {
+      window.clearTimeout(pauseTimerRef.current)
+      pauseTimerRef.current = null
+    }
+    if (padPauseTimerRef.current) {
+      window.clearTimeout(padPauseTimerRef.current)
+      padPauseTimerRef.current = null
+    }
+    if (pausedByPadRef.current) {
+      pausedByPadRef.current = false
+      setPausedByPad(false)
+    }
     if (pipe) {
       const now = pipe.ctx.currentTime
       pipe.gain.gain.cancelScheduledValues(now)
@@ -562,9 +645,6 @@ export default function MusicPage() {
         () => {
           setNeedTap(false)
           fadeTo(1, 1500)
-          if (autoDuckRef.current && padsPlaying()) {
-            setDuck(true, duckPercentRef.current / 100)
-          }
         },
         (err: DOMException) => {
           if (err && err.name === 'NotAllowedError') waitForTap()
@@ -573,19 +653,23 @@ export default function MusicPage() {
       )
     } else {
       fadeTo(1, 1500)
-      if (autoDuckRef.current && padsPlaying()) {
-        setDuck(true, duckPercentRef.current / 100)
-      }
     }
-  }, [ensurePipeline, fadeTo, padsPlaying, setDuck, skipBroken, waitForTap])
+  }, [ensurePipeline, fadeTo, skipBroken, waitForTap])
   playRef.current = play
 
   const pause = useCallback(() => {
     const audio = audioRef.current
     if (!audio) return
+    if (padPauseTimerRef.current) {
+      window.clearTimeout(padPauseTimerRef.current)
+      padPauseTimerRef.current = null
+    }
+    pausedByPadRef.current = false
+    setPausedByPad(false)
     fadeTo(0, 700)
     if (pauseTimerRef.current) window.clearTimeout(pauseTimerRef.current)
     pauseTimerRef.current = window.setTimeout(() => {
+      pauseTimerRef.current = null
       audio.pause()
     }, 700)
   }, [fadeTo])
@@ -594,7 +678,11 @@ export default function MusicPage() {
   const togglePlay = useCallback(() => {
     const audio = audioRef.current
     if (!audio) return
-    if (audio.paused && padsPlaying()) stopAllPadsRef.current()
+    if (audio.paused && padsPlaying()) {
+      stopAllPadsRef.current(true)
+      play()
+      return
+    }
     if (audio.paused) play()
     else pause()
   }, [padsPlaying, pause, play])
@@ -965,9 +1053,140 @@ export default function MusicPage() {
     loadTrack(idxRef.current - 1, startedRef.current)
   }, [loadTrack])
 
-  // ---------- Persistent Track CRUD (Add / Edit / Delete / Restore) ----------
+  // ---------- Cloud Sync Refresh & Migration ----------
+  const syncFromCloud = useCallback(
+    async (showNotice = false) => {
+      const snap = await fetchCloudMusicState()
+      if (snap.ready) {
+        setCloudStatus('ready')
+        setCloudError(null)
+        setCloudTracks(snap.tracks)
+        const padMap: Record<string, CloudPadRow> = {}
+        snap.pads.forEach((p) => {
+          padMap[p.pad_id] = p
+        })
+        setCloudPads(padMap)
+        setDeletedIds(snap.deletedIds)
+        saveDeletedTrackIds(snap.deletedIds)
+        if (showNotice) {
+          toast(`Đã đồng bộ Cloud: ${snap.tracks.length} bài & ${snap.pads.length} pad`)
+        }
+      } else if (snap.needsSetup) {
+        setCloudStatus('needs-setup')
+        setCloudError(snap.error || null)
+        if (showNotice) toast('Chưa tạo bảng nhạc trên Supabase — hãy chạy SQL thiết lập')
+      } else {
+        setCloudStatus('offline')
+        setCloudError(snap.error || null)
+        if (showNotice) toast(`Không kết nối được Cloud: ${snap.error || 'Lỗi mạng'}`)
+      }
+    },
+    [toast]
+  )
+
+  const pushLocalDataToCloud = useCallback(async () => {
+    if (cloudStatusRef.current !== 'ready') return
+    setCloudBusy(true)
+    try {
+      const cloudIdSet = new Set(cloudTracksRef.current.map((r) => r.id))
+      const pendingTracks = customTrackRecs.filter((r) => !cloudIdSet.has(r.id))
+      const pendingOverrides = Object.values(overrideMap).filter((ov) => !cloudIdSet.has(ov.id))
+      const localPads =
+        (await dbDo<StoredPadAudio[]>('pads', 'readonly', (st) => st.getAll()).catch(() => [])) ||
+        []
+      const pendingPads = localPads.filter((p) => !cloudPadsRef.current[p.id])
+
+      let uploadedCount = 0
+
+      for (const rec of pendingTracks) {
+        let audioUrl = rec.url || ''
+        let storagePath: string | null = null
+        if (rec.blob) {
+          toast(`Đang tải lên Cloud: ${rec.title}…`)
+          const up = await uploadAudioToCloud(rec.blob, rec.fileName || `${rec.title}.mp3`, 'tracks')
+          audioUrl = up.publicUrl
+          storagePath = up.storagePath
+        }
+        if (!audioUrl) continue
+        await upsertCloudTrack({
+          id: rec.id,
+          title: rec.title,
+          artist: rec.artist,
+          group_key: rec.group,
+          audio_url: audioUrl,
+          storage_path: storagePath,
+          file_name: rec.fileName || null,
+          dedication: rec.dedication || null,
+          lrc: rec.lrc || null,
+          sort_order: Math.floor(rec.added / 1000) % 2147483647,
+        })
+        await dbDo('customTracks', 'readwrite', (st) => st.delete(rec.id)).catch(() => {})
+        uploadedCount++
+      }
+
+      for (const ov of pendingOverrides) {
+        const baseTrack = [...BUILTIN_TRACKS, ...baseWebTracks].find((t) => t.id === ov.id)
+        let audioUrl = ov.url || baseTrack?.src || ''
+        let storagePath: string | null = null
+        if (ov.blob) {
+          toast(`Đang tải lên Cloud: ${ov.title}…`)
+          const up = await uploadAudioToCloud(ov.blob, ov.fileName || `${ov.title}.mp3`, 'tracks')
+          audioUrl = up.publicUrl
+          storagePath = up.storagePath
+        }
+        if (!audioUrl) continue
+        await upsertCloudTrack({
+          id: ov.id,
+          title: ov.title,
+          artist: ov.artist,
+          group_key: ov.group,
+          audio_url: audioUrl,
+          storage_path: storagePath,
+          file_name: ov.fileName || null,
+          dedication: ov.dedication || null,
+          lrc: ov.lrc || null,
+          sort_order: 0,
+        })
+        await dbDo('trackOverrides', 'readwrite', (st) => st.delete(ov.id)).catch(() => {})
+        uploadedCount++
+      }
+
+      for (const p of pendingPads) {
+        toast(`Đang tải Pad lên Cloud: ${p.name}…`)
+        const up = await uploadAudioToCloud(p.blob, p.name, 'pads')
+        await upsertCloudPad({
+          pad_id: p.id,
+          name: p.name,
+          audio_url: up.publicUrl,
+          storage_path: up.storagePath,
+          file_name: p.name,
+        })
+        await dbDo('pads', 'readwrite', (st) => st.delete(p.id)).catch(() => {})
+        uploadedCount++
+      }
+
+      if (deletedIds.length) {
+        await saveCloudDeletedIds(deletedIds)
+      }
+
+      setCustomTrackRecs([])
+      setOverrideMap({})
+      await syncFromCloud(false)
+      toast(
+        uploadedCount > 0
+          ? `Đã đồng bộ ${uploadedCount} mục lên Cloud thành công!`
+          : 'Tất cả dữ liệu đã đồng bộ lên Cloud!'
+      )
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Lỗi khi đẩy dữ liệu lên Cloud')
+    } finally {
+      setCloudBusy(false)
+    }
+  }, [baseWebTracks, customTrackRecs, deletedIds, overrideMap, syncFromCloud, toast])
+
+  // ---------- Persistent Track CRUD (Cloud Supabase + Local IndexedDB fallback) ----------
   const addFiles = useCallback(
-    (fileList: FileList | File[], targetGroup: 'main' | 'web' | 'temp' = 'temp') => {
+    async (fileList: FileList | File[], targetGroup: 'main' | 'web' | 'temp' = 'temp') => {
       const list = Array.from(fileList).filter(
         (f) => /^audio\//.test(f.type) || AUDIO_RE.test(f.name)
       )
@@ -975,6 +1194,45 @@ export default function MusicPage() {
         toast('Chỉ nhận file nhạc (mp3, m4a, wav…)')
         return
       }
+      const groupName =
+        targetGroup === 'main'
+          ? 'Bài hát cưới'
+          : targetGroup === 'web'
+            ? 'Nhạc tiệc'
+            : 'Nhạc thêm tạm'
+
+      if (cloudStatusRef.current === 'ready') {
+        const now = Date.now()
+        let okCount = 0
+        for (let i = 0; i < list.length; i++) {
+          const f = list[i]
+          const parsed = parseName(f.name)
+          toast(`Đang tải lên Cloud (${i + 1}/${list.length}): ${parsed.title || f.name}…`)
+          try {
+            const up = await uploadAudioToCloud(f, f.name, 'tracks')
+            const row: CloudTrackRow = {
+              id: `c${now + i}${Math.random().toString(36).slice(2, 7)}`,
+              title: parsed.title || f.name,
+              artist: parsed.artist || '',
+              group_key: targetGroup,
+              audio_url: up.publicUrl,
+              storage_path: up.storagePath,
+              file_name: f.name,
+              sort_order: Math.floor((now + i) / 1000) % 2147483647,
+            }
+            await upsertCloudTrack(row)
+            setCloudTracks((prev) => [...prev, row])
+            okCount++
+          } catch (err) {
+            toast(err instanceof Error ? err.message : `Lỗi tải ${f.name}`)
+          }
+        }
+        if (okCount > 0) {
+          toast(`Đã tải ${okCount} bài vào ${groupName} lên Cloud (đồng bộ mọi máy)`)
+        }
+        return
+      }
+
       const addedRecs: StoredCustomTrack[] = []
       const newBlobMap: Record<string, string> = {}
       const now = Date.now()
@@ -995,13 +1253,7 @@ export default function MusicPage() {
       })
       setCustomBlobUrls((prev) => ({ ...prev, ...newBlobMap }))
       setCustomTrackRecs((prev) => [...prev, ...addedRecs])
-      const groupName =
-        targetGroup === 'main'
-          ? 'Bài hát cưới'
-          : targetGroup === 'web'
-            ? 'Nhạc tiệc'
-            : 'Nhạc thêm tạm'
-      toast(`Đã thêm ${list.length} bài vào ${groupName} (tự động lưu)`)
+      toast(`Đã thêm ${list.length} bài vào ${groupName} (lưu trên máy này)`)
     },
     [toast]
   )
@@ -1070,8 +1322,9 @@ export default function MusicPage() {
   }, [])
 
   const saveTrackModal = useCallback(
-    (e: React.FormEvent) => {
+    async (e: React.FormEvent) => {
       e.preventDefault()
+      if (formSaving) return
       const title = formTitle.trim()
       const artist = formArtist.trim()
       const dedication = formDedication.trim()
@@ -1093,6 +1346,45 @@ export default function MusicPage() {
           setFormError('Vui lòng nhập đường dẫn nhạc hợp lệ (bắt đầu bằng http:// hoặc https://).')
           return
         }
+
+        if (cloudStatusRef.current === 'ready') {
+          setFormSaving(true)
+          setFormError('')
+          try {
+            let audioUrl = cleanUrl
+            let storagePath: string | null = null
+            let fileName: string | null = null
+            if (formSourceType === 'file' && formFile) {
+              const up = await uploadAudioToCloud(formFile, formFile.name, 'tracks')
+              audioUrl = up.publicUrl
+              storagePath = up.storagePath
+              fileName = formFile.name
+            }
+            const now = Date.now()
+            const row: CloudTrackRow = {
+              id: `c${now}${Math.random().toString(36).slice(2, 7)}`,
+              title,
+              artist,
+              group_key: formGroup,
+              audio_url: audioUrl,
+              storage_path: storagePath,
+              file_name: fileName,
+              dedication: dedication || null,
+              lrc: lrc || null,
+              sort_order: Math.floor(now / 1000) % 2147483647,
+            }
+            await upsertCloudTrack(row)
+            setCloudTracks((prev) => [...prev, row])
+            setEditorOpen(false)
+            toast(`Đã thêm “${title}” lên Cloud (đồng bộ mọi máy)`)
+          } catch (err) {
+            setFormError(err instanceof Error ? err.message : 'Lỗi lưu bài hát lên Cloud')
+          } finally {
+            setFormSaving(false)
+          }
+          return
+        }
+
         const rec: StoredCustomTrack = {
           id: `c${Date.now()}${Math.random().toString(36).slice(2, 7)}`,
           title,
@@ -1112,7 +1404,7 @@ export default function MusicPage() {
         dbDo('customTracks', 'readwrite', (st) => st.put(rec)).catch(() => {})
         setCustomTrackRecs((prev) => [...prev, rec])
         setEditorOpen(false)
-        toast(`Đã thêm “${title}” (đã lưu bền)`)
+        toast(`Đã thêm “${title}” (lưu trên máy này)`)
         return
       }
 
@@ -1124,6 +1416,99 @@ export default function MusicPage() {
 
       const wasActive = activeTrackRef.current?.id === editingTrack.id
       let newSrcForActive: string | null = null
+
+      if (cloudStatusRef.current === 'ready') {
+        setFormSaving(true)
+        setFormError('')
+        try {
+          const existingCloud = cloudTracksRef.current.find((r) => r.id === editingTrack.id)
+          const oldStoragePath = existingCloud?.storage_path || editingTrack.storagePath || null
+          let nextAudioUrl = existingCloud?.audio_url || editingTrack.src || ''
+          let nextStoragePath = oldStoragePath
+          let nextFileName = existingCloud?.file_name || editingTrack.fileName || null
+
+          if (formSourceType === 'file' && formFile) {
+            const up = await uploadAudioToCloud(formFile, formFile.name, 'tracks')
+            nextAudioUrl = up.publicUrl
+            nextStoragePath = up.storagePath
+            nextFileName = formFile.name
+            newSrcForActive = up.publicUrl
+            if (oldStoragePath) void deleteCloudAudioFile(oldStoragePath)
+          } else if (formSourceType === 'url' && cleanUrl) {
+            if (cleanUrl !== nextAudioUrl) {
+              nextAudioUrl = cleanUrl
+              newSrcForActive = cleanUrl
+              if (oldStoragePath) {
+                void deleteCloudAudioFile(oldStoragePath)
+                nextStoragePath = null
+                nextFileName = null
+              }
+            }
+          }
+
+          const targetGroup: 'main' | 'web' | 'temp' = editingTrack.custom
+            ? formGroup
+            : formGroup === 'web'
+              ? 'web'
+              : 'main'
+
+          const row: CloudTrackRow = {
+            id: editingTrack.id,
+            title,
+            artist,
+            group_key: targetGroup,
+            audio_url: nextAudioUrl,
+            storage_path: nextStoragePath,
+            file_name: nextFileName,
+            dedication: dedication || null,
+            lrc: lrc || null,
+            sort_order: existingCloud?.sort_order ?? 0,
+          }
+          await upsertCloudTrack(row)
+          setCloudTracks((prev) => {
+            const idxFound = prev.findIndex((r) => r.id === row.id)
+            if (idxFound >= 0) return prev.map((r) => (r.id === row.id ? row : r))
+            return [...prev, row]
+          })
+          // Dọn bản cục bộ nếu trùng ID
+          dbDo('customTracks', 'readwrite', (st) => st.delete(row.id)).catch(() => {})
+          dbDo('trackOverrides', 'readwrite', (st) => st.delete(row.id)).catch(() => {})
+          setCustomTrackRecs((prev) => prev.filter((r) => r.id !== row.id))
+          setOverrideMap((prev) => {
+            if (!prev[row.id]) return prev
+            const next = { ...prev }
+            delete next[row.id]
+            return next
+          })
+
+          if (wasActive) {
+            document.title = `${title} | ${COUPLE_DISPLAY}`
+            const updatedTrackForLyrics: TrackItem = {
+              ...editingTrack,
+              title,
+              artist,
+              dedication: dedication || undefined,
+              lrc: lrc || undefined,
+              src: newSrcForActive || editingTrack.src,
+            }
+            loadLyricsForTrack(updatedTrackForLyrics)
+            if (newSrcForActive && audioRef.current) {
+              const wasPlayingNow = !audioRef.current.paused
+              audioRef.current.src = newSrcForActive
+              if (wasPlayingNow) playRef.current()
+            }
+          }
+
+          setEditorOpen(false)
+          setEditingTrack(null)
+          toast(`Đã cập nhật “${title}” lên Cloud`)
+        } catch (err) {
+          setFormError(err instanceof Error ? err.message : 'Lỗi cập nhật bài hát lên Cloud')
+        } finally {
+          setFormSaving(false)
+        }
+        return
+      }
 
       if (editingTrack.custom) {
         const prevRec = customTrackRecs.find((r) => r.id === editingTrack.id)
@@ -1171,7 +1556,7 @@ export default function MusicPage() {
         dbDo('customTracks', 'readwrite', (st) => st.put(updated)).catch(() => {})
         setCustomTrackRecs((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
       } else {
-        // Built-in or party track override
+        // Built-in or party track override (local fallback)
         const prevOv = overrideMap[editingTrack.id]
         const targetGroup: 'main' | 'web' = formGroup === 'web' ? 'web' : 'main'
         let nextBlob = prevOv?.blob
@@ -1248,6 +1633,7 @@ export default function MusicPage() {
       formFile,
       formGroup,
       formLrc,
+      formSaving,
       formSourceType,
       formTitle,
       formUrl,
@@ -1258,11 +1644,37 @@ export default function MusicPage() {
   )
 
   const deleteTrack = useCallback(
-    (t: TrackItem) => {
+    async (t: TrackItem) => {
       const flat = tracksRef.current
       const at = flat.findIndex((x) => x.id === t.id)
       const wasCurrent = activeTrackRef.current?.id === t.id || at === idxRef.current
       const remaining = flat.filter((x) => x.id !== t.id)
+      const isDefault = defaultTrackIdsRef.current.has(t.id)
+
+      if (cloudStatusRef.current === 'ready') {
+        try {
+          if (t.cloud || cloudTracksRef.current.some((r) => r.id === t.id)) {
+            const row = cloudTracksRef.current.find((r) => r.id === t.id)
+            await deleteCloudTrack(t.id, row?.storage_path || t.storagePath)
+            setCloudTracks((prev) => prev.filter((r) => r.id !== t.id))
+          }
+          if (isDefault) {
+            const nextDeleted = Array.from(new Set([...deletedIds, t.id]))
+            setDeletedIds(nextDeleted)
+            saveDeletedTrackIds(nextDeleted)
+            await saveCloudDeletedIds(nextDeleted)
+          }
+        } catch (err) {
+          toast(err instanceof Error ? err.message : 'Lỗi xoá bài hát trên Cloud')
+          return
+        }
+      } else if (isDefault) {
+        setDeletedIds((prev) => {
+          const next = Array.from(new Set([...prev, t.id]))
+          saveDeletedTrackIds(next)
+          return next
+        })
+      }
 
       if (t.custom) {
         const objUrl = customBlobUrlsRef.current[t.id]
@@ -1278,11 +1690,6 @@ export default function MusicPage() {
         dbDo('tracks', 'readwrite', (st) => st.delete(t.id)).catch(() => {})
         setCustomTrackRecs((prev) => prev.filter((r) => r.id !== t.id))
       } else {
-        setDeletedIds((prev) => {
-          const next = Array.from(new Set([...prev, t.id]))
-          saveDeletedTrackIds(next)
-          return next
-        })
         const ovUrl = overrideBlobUrlsRef.current[t.id]
         if (ovUrl) {
           URL.revokeObjectURL(ovUrl)
@@ -1315,24 +1722,34 @@ export default function MusicPage() {
         }
       }
 
-      toast(`Đã xoá “${t.title}”`)
+      toast(
+        cloudStatusRef.current === 'ready'
+          ? `Đã xoá “${t.title}” trên Cloud`
+          : `Đã xoá “${t.title}”`
+      )
     },
-    [loadTrack, toast]
+    [deletedIds, loadTrack, toast]
   )
 
-  const clearTemp = useCallback(() => {
+  const clearTemp = useCallback(async () => {
     const tempItems = groupsRef.current.temp
     if (!tempItems.length) return
     const tempIdSet = new Set(tempItems.map((t) => t.id))
     const wasCurrent = Boolean(
       activeTrackRef.current && tempIdSet.has(activeTrackRef.current.id)
     )
-    tempItems.forEach((t) => {
+    for (const t of tempItems) {
+      if (cloudStatusRef.current === 'ready' && t.cloud) {
+        await deleteCloudTrack(t.id, t.storagePath).catch(() => {})
+      }
       const objUrl = customBlobUrlsRef.current[t.id]
       if (objUrl) URL.revokeObjectURL(objUrl)
       dbDo('customTracks', 'readwrite', (st) => st.delete(t.id)).catch(() => {})
       dbDo('tracks', 'readwrite', (st) => st.delete(t.id)).catch(() => {})
-    })
+    }
+    if (cloudStatusRef.current === 'ready') {
+      setCloudTracks((prev) => prev.filter((r) => !tempIdSet.has(r.id)))
+    }
     setCustomBlobUrls((prev) => {
       const next = { ...prev }
       tempIdSet.forEach((id) => delete next[id])
@@ -1348,13 +1765,18 @@ export default function MusicPage() {
     toast('Đã xoá nhạc thêm tạm')
   }, [loadTrack, toast])
 
-  const restoreDefaults = useCallback(() => {
+  const restoreDefaults = useCallback(async () => {
     Object.values(overrideBlobUrlsRef.current).forEach((u) => URL.revokeObjectURL(u))
     setOverrideBlobUrls({})
     setOverrideMap({})
     setDeletedIds([])
     saveDeletedTrackIds([])
     dbDo('trackOverrides', 'readwrite', (st) => st.clear()).catch(() => {})
+    if (cloudStatusRef.current === 'ready') {
+      const defIds = Array.from(defaultTrackIdsRef.current)
+      await clearCloudOverridesAndDeleted(defIds).catch(() => {})
+      setCloudTracks((prev) => prev.filter((r) => !defaultTrackIdsRef.current.has(r.id)))
+    }
     toast('Đã khôi phục danh sách mặc định')
   }, [toast])
 
@@ -1568,13 +1990,13 @@ export default function MusicPage() {
         return next
       })
       setPadProgress((prev) => ({ ...prev, [id]: 0 }))
-      if (!padsPlaying() && duckedRef.current) setDuck(false)
+      if (!padsPlaying() && pausedByPadRef.current) resumeFromPad()
     },
-    [padsPlaying, setDuck]
+    [padsPlaying, resumeFromPad]
   )
 
   const stopPad = useCallback(
-    (id: string, skipUnduck = false) => {
+    (id: string, skipResume = false) => {
       const pl = padPlayersRef.current[id]
       if (!pl || pl.stopping) return
       pl.stopping = true
@@ -1595,15 +2017,22 @@ export default function MusicPage() {
       } else {
         endPad(id, pl)
       }
-      if (!skipUnduck && !padsPlaying() && duckedRef.current) setDuck(false)
+      if (!skipResume && !padsPlaying() && pausedByPadRef.current) resumeFromPad()
     },
-    [endPad, padsPlaying, setDuck]
+    [endPad, padsPlaying, resumeFromPad]
   )
 
-  const stopAllPads = useCallback(() => {
-    Object.keys(padPlayersRef.current).forEach((id) => stopPad(id))
-    if (duckedRef.current) setDuck(false)
-  }, [setDuck, stopPad])
+  const stopAllPads = useCallback(
+    (skipResume = false) => {
+      Object.keys(padPlayersRef.current).forEach((id) => stopPad(id, true))
+      if (!skipResume && pausedByPadRef.current) resumeFromPad()
+      else if (skipResume) {
+        pausedByPadRef.current = false
+        setPausedByPad(false)
+      }
+    },
+    [resumeFromPad, stopPad]
+  )
   stopAllPadsRef.current = stopAllPads
 
   const startPad = useCallback(
@@ -1620,7 +2049,8 @@ export default function MusicPage() {
         })
       }
 
-      const customUrl = customPadUrlsRef.current[id]
+      const cloudPadUrl = cloudPadsRef.current[id]?.audio_url
+      const customUrl = cloudPadUrl || customPadUrlsRef.current[id]
       const candidateUrls = customUrl ? [customUrl] : getPadUrls(def)
 
       const startSynthFallback = () => {
@@ -1635,17 +2065,14 @@ export default function MusicPage() {
         pl.synth = synth
         padPlayersRef.current[id] = pl
         setPlayingPadIds((prev) => ({ ...prev, [id]: true }))
-        const audio = audioRef.current
-        if (autoDuckRef.current && audio && !audio.paused) {
-          setDuck(true, duckPercentRef.current / 100)
-        }
+        pauseForPad()
         return true
       }
 
       const tryUrlAt = (urlIndex: number) => {
         if (urlIndex >= candidateUrls.length) {
           if (startSynthFallback()) return
-          if (!padsPlaying() && duckedRef.current) setDuck(false)
+          if (!padsPlaying() && pausedByPadRef.current) resumeFromPad()
           toast(`Chưa có file nhạc cho “${def.name}” (Chuột phải vào pad để gán file nhạc)`)
           return
         }
@@ -1686,15 +2113,12 @@ export default function MusicPage() {
         }
         if (mode === 'music') rampAudioVol(pl, a, 1, 400)
         setPlayingPadIds((prev) => ({ ...prev, [id]: true }))
-        const mainAudio = audioRef.current
-        if (autoDuckRef.current && mainAudio && !mainAudio.paused) {
-          setDuck(true, duckPercentRef.current / 100)
-        }
+        pauseForPad()
       }
 
       tryUrlAt(0)
     },
-    [endPad, padsPlaying, setDuck, stopPad, toast]
+    [endPad, padsPlaying, pauseForPad, resumeFromPad, stopPad, toast]
   )
 
   const togglePad = useCallback(
@@ -1708,19 +2132,34 @@ export default function MusicPage() {
   )
 
   const handlePadContextMenu = useCallback(
-    (e: React.MouseEvent, tabIdx: number, padIdx: number) => {
+    async (e: React.MouseEvent, tabIdx: number, padIdx: number) => {
       e.preventDefault()
       const id = `${tabIdx}-${padIdx}`
       const def = PAD_TABS[tabIdx]?.pads[padIdx]
       if (!def) return
-      if (e.shiftKey && customPadUrlsRef.current[id]) {
-        URL.revokeObjectURL(customPadUrlsRef.current[id])
-        setCustomPadUrls((prev) => {
-          const next = { ...prev }
-          delete next[id]
-          return next
-        })
-        dbDo('pads', 'readwrite', (st) => st.delete(id)).catch(() => {})
+      if (e.shiftKey && (cloudPadsRef.current[id] || customPadUrlsRef.current[id])) {
+        if (cloudStatusRef.current === 'ready' && cloudPadsRef.current[id]) {
+          try {
+            await deleteCloudPad(id, cloudPadsRef.current[id].storage_path)
+            setCloudPads((prev) => {
+              const next = { ...prev }
+              delete next[id]
+              return next
+            })
+          } catch (err) {
+            toast(err instanceof Error ? err.message : 'Lỗi gỡ Pad trên Cloud')
+            return
+          }
+        }
+        if (customPadUrlsRef.current[id]) {
+          URL.revokeObjectURL(customPadUrlsRef.current[id])
+          setCustomPadUrls((prev) => {
+            const next = { ...prev }
+            delete next[id]
+            return next
+          })
+          dbDo('pads', 'readwrite', (st) => st.delete(id)).catch(() => {})
+        }
         toast(`Đã gỡ file nhạc gán cho “${def.name}”`)
         return
       }
@@ -1731,19 +2170,42 @@ export default function MusicPage() {
   )
 
   const handlePadFileChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
+    async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0]
       e.target.value = ''
       const id = assignPadTargetRef.current
       assignPadTargetRef.current = null
       if (!file || !id) return
+
+      if (cloudStatusRef.current === 'ready') {
+        toast(`Đang tải file Pad lên Cloud: ${file.name}…`)
+        try {
+          const oldPath = cloudPadsRef.current[id]?.storage_path
+          const up = await uploadAudioToCloud(file, file.name, 'pads')
+          const row: CloudPadRow = {
+            pad_id: id,
+            name: file.name,
+            audio_url: up.publicUrl,
+            storage_path: up.storagePath,
+            file_name: file.name,
+          }
+          await upsertCloudPad(row)
+          setCloudPads((prev) => ({ ...prev, [id]: row }))
+          if (oldPath) void deleteCloudAudioFile(oldPath)
+          toast(`Đã gán “${file.name}” cho pad trên Cloud (đồng bộ mọi máy)`)
+        } catch (err) {
+          toast(err instanceof Error ? err.message : 'Lỗi tải file Pad lên Cloud')
+        }
+        return
+      }
+
       const prevUrl = customPadUrlsRef.current[id]
       if (prevUrl) URL.revokeObjectURL(prevUrl)
       const url = URL.createObjectURL(file)
       setCustomPadUrls((prev) => ({ ...prev, [id]: url }))
       const rec: StoredPadAudio = { id, name: file.name, blob: file }
       dbDo('pads', 'readwrite', (st) => st.put(rec)).catch(() => {})
-      toast(`Đã gán “${file.name}” cho pad`)
+      toast(`Đã gán “${file.name}” cho pad (lưu trên máy này)`)
     },
     [toast]
   )
@@ -1882,6 +2344,7 @@ export default function MusicPage() {
 
     const initTimer = window.setTimeout(() => {
       void loadWebFolder(false)
+      void syncFromCloud(false)
       if (tracksRef.current.length > 0) loadTrack(0, true)
     }, 0)
 
@@ -1909,9 +2372,9 @@ export default function MusicPage() {
       if (dirScanTimer) window.clearInterval(dirScanTimer)
       if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current)
       if (pauseTimerRef.current) window.clearTimeout(pauseTimerRef.current)
-      if (duckTimerRef.current) window.clearInterval(duckTimerRef.current)
+      if (padPauseTimerRef.current) window.clearTimeout(padPauseTimerRef.current)
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
-      stopAllPadsRef.current()
+      stopAllPadsRef.current(true)
       audioEl?.pause()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2006,6 +2469,44 @@ export default function MusicPage() {
     }
   }, [lyTick, nextTrack, skipBroken])
 
+  // ---------- Auto-refresh from Supabase Cloud (Realtime + window focus) ----------
+  useEffect(() => {
+    if (cloudStatus !== 'ready') return
+    const client = createSupabaseClient()
+    const onFocus = () => {
+      void syncFromCloud(false)
+    }
+    window.addEventListener('focus', onFocus)
+
+    const channel = client
+      ? client
+          .channel('wedding-music-sync')
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'music_tracks' },
+            () => void syncFromCloud(false)
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'music_pads' },
+            () => void syncFromCloud(false)
+          )
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'music_settings' },
+            () => void syncFromCloud(false)
+          )
+          .subscribe()
+      : null
+
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      if (client && channel) {
+        void client.removeChannel(channel)
+      }
+    }
+  }, [cloudStatus, syncFromCloud])
+
   // ---------- Idle cursor/UI fade after 3s ----------
   useEffect(() => {
     let idleTimer: number | null = null
@@ -2013,7 +2514,14 @@ export default function MusicPage() {
       setIsIdle(false)
       if (idleTimer) window.clearTimeout(idleTimer)
       idleTimer = window.setTimeout(() => {
-        if (audioRef.current && !audioRef.current.paused && !editorOpenRef.current) setIsIdle(true)
+        if (
+          audioRef.current &&
+          !audioRef.current.paused &&
+          !editorOpenRef.current &&
+          !cloudModalOpenRef.current
+        ) {
+          setIsIdle(true)
+        }
       }, 3000)
     }
     const events: (keyof DocumentEventMap)[] = ['mousemove', 'mousedown', 'touchstart', 'keydown']
@@ -2093,6 +2601,10 @@ export default function MusicPage() {
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (cloudModalOpenRef.current) {
+        if (e.key === 'Escape') setCloudModalOpen(false)
+        return
+      }
       if (editorOpenRef.current) {
         if (e.key === 'Escape') closeEditorModal()
         return
@@ -2169,15 +2681,22 @@ export default function MusicPage() {
   ])
 
   const currentTrack = tracks[safeIdx] || BUILTIN_TRACKS[0]
-  const hasDefaultChanges = deletedIds.length > 0 || Object.keys(overrideMap).length > 0
+  const hasDefaultChanges =
+    deletedIds.length > 0 ||
+    Object.keys(overrideMap).length > 0 ||
+    cloudTracks.some((r) => defaultTrackIds.has(r.id))
+  const pendingLocalCount =
+    customTrackRecs.filter((r) => !cloudTracks.some((c) => c.id === r.id)).length +
+    Object.keys(overrideMap).filter((id) => !cloudTracks.some((c) => c.id === id)).length +
+    Object.keys(customPadUrls).filter((id) => !cloudPads[id]).length
   const statusLabel = needTap
     ? '🔊 Chạm để bật nhạc'
-    : !isPlaying
-      ? started
-        ? 'Tạm dừng'
-        : 'Sẵn sàng'
-      : isDucked
-        ? '🔉 Nhạc nền nhỏ lại · Pad đang phát'
+    : pausedByPad
+      ? '⏸ Tạm dừng nhạc nền · Pad đang phát'
+      : !isPlaying
+        ? started
+          ? 'Tạm dừng'
+          : 'Sẵn sàng'
         : 'Đang phát'
 
   const progressPct = duration > 0 ? Math.min(100, (curTime / duration) * 100) : 0
@@ -2186,7 +2705,7 @@ export default function MusicPage() {
     'mp-root',
     isPlaying ? 'mp-playing' : '',
     needTap ? 'mp-need-tap' : '',
-    isDucked ? 'mp-ducked' : '',
+    pausedByPad ? 'mp-ducked' : '',
     isIdle ? 'mp-idle' : '',
     syncing ? 'mp-syncing' : '',
     !lyLines ? 'mp-no-lyrics' : '',
@@ -2443,41 +2962,27 @@ export default function MusicPage() {
         <div className="mp-pads-head">
           <span className="mp-lbl">🎛️ Pad nghi lễ</span>
           <span className="mp-sp" />
-          <label title="Khi có pad đang phát, nhạc nền tự nhỏ lại">
+          <label title="Khi có pad đang phát, nhạc nền tự tạm dừng và phát tiếp khi pad dừng">
             <input
               type="checkbox"
-              checked={autoDuck}
+              checked={autoPauseOnPad}
               onChange={(e) => {
                 const checked = e.target.checked
-                setAutoDuck(checked)
-                if (!checked && duckedRef.current) setDuck(false)
-                else if (checked && padsPlaying() && audioRef.current && !audioRef.current.paused) {
-                  setDuck(true, duckPercentRef.current / 100)
+                setAutoPauseOnPad(checked)
+                if (!checked && pausedByPadRef.current) {
+                  resumeFromPad()
+                } else if (checked && padsPlaying()) {
+                  pauseForPad()
                 }
               }}
             />
-            Nhạc nền nhỏ còn
-          </label>
-          <label>
-            <input
-              type="range"
-              min={0}
-              max={50}
-              step={5}
-              value={duckPercent}
-              onChange={(e) => {
-                const val = Number(e.target.value)
-                setDuckPercent(val)
-                if (duckedRef.current) setDuck(true, val / 100, 120)
-              }}
-            />
-            <span>{duckPercent}%</span>
+            Tự tạm dừng nhạc nền
           </label>
           <button
             type="button"
             className="mp-pbtn stop"
-            title="Dừng mọi pad, nhạc nền to lại (Esc)"
-            onClick={stopAllPads}
+            title="Dừng mọi pad, nhạc nền tiếp tục phát (Esc)"
+            onClick={() => stopAllPads(false)}
           >
             ■ Dừng pad
           </button>
@@ -2506,9 +3011,18 @@ export default function MusicPage() {
                     const colors = palette.pads[pIdx % 2]
                     const keyLabel = (PAD_KEYS[tIdx]?.[pIdx] || '').toUpperCase()
                     const isPadPlaying = Boolean(playingPadIds[id])
-                    const hasCustom = Boolean(customPadUrls[id])
+                    const hasCustom = Boolean(cloudPads[id] || customPadUrls[id])
                     const mode = def.mode || 'music'
-                    const badge = mode === 'sfx' ? '✨' : def.loop ? '🔁' : hasCustom ? '🎵' : ''
+                    const badge =
+                      mode === 'sfx'
+                        ? '✨'
+                        : def.loop
+                          ? '🔁'
+                          : cloudPads[id]
+                            ? '☁️'
+                            : hasCustom
+                              ? '🎵'
+                              : ''
                     const pct = padProgress[id] || 0
 
                     return (
@@ -2554,9 +3068,27 @@ export default function MusicPage() {
       <aside className="mp-drawer" aria-label="Danh sách nhạc">
         <header className="mp-drawer-header">
           <h2>Danh sách nhạc</h2>
-          <Link to="/" className="mp-home-link" title="Quay về thiệp cưới">
-            ← Thiệp
-          </Link>
+          <div className="mp-header-btns">
+            <button
+              type="button"
+              className={`mp-cloud-pill ${cloudStatus === 'ready' ? 'ok' : 'warn'}`}
+              title={
+                cloudStatus === 'ready'
+                  ? 'Đang đồng bộ online qua Supabase Cloud'
+                  : 'Bấm để bật đồng bộ online giữa nhiều máy'
+              }
+              onClick={() => setCloudModalOpen(true)}
+            >
+              {cloudStatus === 'ready'
+                ? '☁️ Cloud'
+                : cloudStatus === 'loading'
+                  ? '☁️…'
+                  : '☁️ Bật Cloud'}
+            </button>
+            <Link to="/" className="mp-home-link" title="Quay về thiệp cưới">
+              ← Thiệp
+            </Link>
+          </div>
         </header>
 
         <div className="mp-list">
@@ -2636,10 +3168,14 @@ export default function MusicPage() {
                         role="button"
                         tabIndex={0}
                         className={`mp-item${isCur ? ' cur' : ''}`}
-                        onClick={() => loadTrack(flatIdx, true)}
+                        onClick={() => {
+                          if (padsPlaying()) stopAllPads(true)
+                          loadTrack(flatIdx, true)
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
+                            if (padsPlaying()) stopAllPads(true)
                             loadTrack(flatIdx, true)
                           }
                         }}
@@ -2740,10 +3276,149 @@ export default function MusicPage() {
             </button>
           )}
           <p className="mp-hint">
-            Thêm / sửa / xoá được lưu tự động trên máy. Kéo thả file nhạc vào màn hình để thêm nhanh.
+            {cloudStatus === 'ready'
+              ? 'Đang bật đồng bộ Cloud: thêm / sửa / xoá tự cập nhật trên mọi máy.'
+              : 'Đang lưu cục bộ trên máy này. Bấm “☁️ Bật Cloud” ở trên để đồng bộ mọi máy.'}
           </p>
         </footer>
       </aside>
+
+      {cloudModalOpen && (
+        <div
+          className="mp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Đồng bộ nhạc Cloud Supabase"
+          onClick={() => setCloudModalOpen(false)}
+        >
+          <div className="mp-modal mp-cloud-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="mp-modal-head">
+              <h3>☁️ Đồng bộ nhạc online (Supabase)</h3>
+              <button
+                type="button"
+                className="mp-modal-close"
+                aria-label="Đóng"
+                onClick={() => setCloudModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mp-modal-body">
+              {cloudStatus === 'ready' ? (
+                <>
+                  <div className="mp-cloud-status ok">
+                    <strong>Đã kết nối & tự chủ 100% trên Supabase!</strong>
+                    <span>
+                      Đang đồng bộ {cloudTracks.length} bài hát và {Object.keys(cloudPads).length}{' '}
+                      pad trên Cloud (file MP3/M4A upload lên kho <code>wedding-music</code>).
+                    </span>
+                  </div>
+
+                  {pendingLocalCount > 0 && (
+                    <div className="mp-cloud-migrate">
+                      <span>
+                        Phát hiện <b>{pendingLocalCount}</b> mục đã lưu cục bộ trên máy này chưa
+                        đưa lên Cloud.
+                      </span>
+                      <button
+                        type="button"
+                        className="mp-btn-save"
+                        disabled={cloudBusy}
+                        onClick={() => void pushLocalDataToCloud()}
+                      >
+                        {cloudBusy ? 'Đang tải lên…' : `⬆ Đẩy ${pendingLocalCount} mục lên Cloud`}
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="mp-cloud-actions">
+                    <button
+                      type="button"
+                      className="mp-btn-cancel"
+                      disabled={cloudBusy}
+                      onClick={() => void syncFromCloud(true)}
+                    >
+                      ↻ Đồng bộ lại ngay
+                    </button>
+                  </div>
+
+                  <p className="mp-cloud-note">
+                    Mẹo: Mỗi khi bạn bấm <b>+ Thêm bài hát</b>, <b>+ Nhiều file</b>, kéo thả file
+                    nhạc, sửa/xoá bài, hoặc <b>chuột phải vào Pad nghi lễ</b> để gán file nhạc — tất
+                    cả sẽ tự tải lên Supabase Storage và đồng bộ sang mọi máy khác (laptop, điện
+                    thoại, màn LED).
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="mp-cloud-status warn">
+                    <strong>Chưa khởi tạo bảng & kho nhạc trên Supabase</strong>
+                    <span>
+                      {cloudError
+                        ? `Chi tiết: ${cloudError}`
+                        : 'Chạy đoạn SQL bên dưới 1 lần duy nhất trong Supabase SQL Editor để kích hoạt.'}
+                    </span>
+                  </div>
+
+                  <div className="mp-field">
+                    <div className="mp-field-row">
+                      <span>SQL tạo bảng & bucket wedding-music (chạy 1 lần)</span>
+                      <button
+                        type="button"
+                        className="mp-mini-btn"
+                        onClick={() => {
+                          navigator.clipboard
+                            ?.writeText(MUSIC_SUPABASE_SQL_SCHEMA)
+                            .then(() => {
+                              setCloudSqlCopied(true)
+                              window.setTimeout(() => setCloudSqlCopied(false), 2000)
+                            })
+                            .catch(() => {})
+                        }}
+                      >
+                        {cloudSqlCopied ? '✓ Đã sao chép' : '📋 Sao chép SQL'}
+                      </button>
+                    </div>
+                    <textarea
+                      rows={9}
+                      readOnly
+                      value={MUSIC_SUPABASE_SQL_SCHEMA}
+                      onFocus={(e) => e.currentTarget.select()}
+                    />
+                  </div>
+
+                  <p className="mp-cloud-note">
+                    1. Mở trang quản trị Supabase → mục <b>SQL Editor</b> → dán đoạn SQL trên và bấm{' '}
+                    <b>Run</b>.<br />
+                    2. Quay lại đây bấm <b>Kiểm tra & Kích hoạt Cloud</b>.
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="mp-modal-foot">
+              <button
+                type="button"
+                className="mp-btn-cancel"
+                onClick={() => setCloudModalOpen(false)}
+              >
+                Đóng
+              </button>
+              {cloudStatus !== 'ready' && (
+                <button
+                  type="button"
+                  className="mp-btn-save"
+                  disabled={cloudBusy}
+                  onClick={() => void syncFromCloud(true)}
+                >
+                  ✓ Kiểm tra & Kích hoạt Cloud
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {editorOpen && (
         <div
@@ -2901,8 +3576,12 @@ export default function MusicPage() {
               <button type="button" className="mp-btn-cancel" onClick={closeEditorModal}>
                 Huỷ
               </button>
-              <button type="submit" className="mp-btn-save">
-                {editingTrack ? 'Lưu thay đổi' : 'Thêm vào danh sách'}
+              <button type="submit" className="mp-btn-save" disabled={formSaving}>
+                {formSaving
+                  ? 'Đang tải lên Cloud…'
+                  : editingTrack
+                    ? 'Lưu thay đổi'
+                    : 'Thêm vào danh sách'}
               </button>
             </div>
           </form>

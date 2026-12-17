@@ -40,6 +40,8 @@ export interface TrackItem {
   group: TrackGroupKey
   user?: boolean
   custom?: boolean
+  cloud?: boolean
+  storagePath?: string
   fileName?: string
   sourceUrl?: string
   added?: number

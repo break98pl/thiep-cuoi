@@ -882,6 +882,39 @@ body.mp-lock {
   color: var(--mp-ink);
 }
 
+.mp-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.mp-cloud-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--mp-line);
+  white-space: nowrap;
+  transition: background 0.2s, filter 0.2s;
+}
+
+.mp-cloud-pill.ok {
+  background: rgba(159, 211, 180, 0.18);
+  border-color: rgba(159, 211, 180, 0.45);
+  color: var(--mp-accent);
+}
+
+.mp-cloud-pill.warn {
+  background: rgba(231, 207, 155, 0.16);
+  border-color: rgba(231, 207, 155, 0.45);
+  color: var(--mp-gold);
+}
+
+.mp-cloud-pill:hover {
+  filter: brightness(1.15);
+}
+
 .mp-home-link {
   font-size: 0.75rem;
   font-weight: 600;
@@ -1311,6 +1344,81 @@ body.mp-lock {
 
 .mp-btn-save:hover {
   filter: brightness(1.08);
+}
+
+.mp-btn-save:disabled,
+.mp-btn-cancel:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.mp-cloud-modal {
+  max-width: 560px;
+}
+
+.mp-cloud-status {
+  padding: 12px 14px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.mp-cloud-status.ok {
+  background: rgba(159, 211, 180, 0.14);
+  border: 1px solid rgba(159, 211, 180, 0.4);
+  color: var(--mp-ink);
+}
+
+.mp-cloud-status.ok strong {
+  color: var(--mp-accent);
+}
+
+.mp-cloud-status.warn {
+  background: rgba(231, 207, 155, 0.12);
+  border: 1px solid rgba(231, 207, 155, 0.35);
+  color: var(--mp-ink);
+}
+
+.mp-cloud-status.warn strong {
+  color: var(--mp-gold);
+}
+
+.mp-cloud-status code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+}
+
+.mp-cloud-migrate {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--mp-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.85rem;
+}
+
+.mp-cloud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mp-cloud-note {
+  font-size: 0.82rem;
+  color: var(--mp-muted);
+  line-height: 1.55;
+}
+
+.mp-cloud-note b {
+  color: var(--mp-ink);
 }
 
 .mp-hint {

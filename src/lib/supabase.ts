@@ -68,3 +68,108 @@ create policy "Allow public CRUD on guests"
   to anon, authenticated
   using (true)
   with check (true);`
+
+export const MUSIC_STORAGE_BUCKET = 'wedding-music'
+
+export const MUSIC_SUPABASE_SQL_SCHEMA = `-- 1. Bảng danh sách nhạc đồng bộ online giữa nhiều máy
+create table if not exists public.music_tracks (
+  id text primary key,
+  title text not null,
+  artist text not null default '',
+  group_key text not null default 'main' check (group_key in ('main', 'web', 'temp')),
+  audio_url text not null,
+  storage_path text,
+  file_name text,
+  dedication text,
+  lrc text,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.music_tracks enable row level security;
+
+drop policy if exists "Allow public CRUD on music_tracks" on public.music_tracks;
+create policy "Allow public CRUD on music_tracks"
+  on public.music_tracks
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);
+
+-- 2. Bảng lưu file nhạc gán cho các Pad nghi lễ
+create table if not exists public.music_pads (
+  pad_id text primary key,
+  name text not null default '',
+  audio_url text not null,
+  storage_path text,
+  file_name text,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.music_pads enable row level security;
+
+drop policy if exists "Allow public CRUD on music_pads" on public.music_pads;
+create policy "Allow public CRUD on music_pads"
+  on public.music_pads
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);
+
+-- 3. Bảng lưu cài đặt (ví dụ danh sách bài mặc định đã xoá)
+create table if not exists public.music_settings (
+  key text primary key,
+  value jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.music_settings enable row level security;
+
+drop policy if exists "Allow public CRUD on music_settings" on public.music_settings;
+create policy "Allow public CRUD on music_settings"
+  on public.music_settings
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);
+
+-- Cấp quyền truy cập bảng cho role anon & authenticated
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.music_tracks to anon, authenticated;
+grant select, insert, update, delete on table public.music_pads to anon, authenticated;
+grant select, insert, update, delete on table public.music_settings to anon, authenticated;
+
+-- 4. Kho lưu trữ file nhạc MP3/M4A (Supabase Storage public bucket)
+insert into storage.buckets (id, name, public)
+values ('wedding-music', 'wedding-music', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Allow public read wedding-music" on storage.objects;
+create policy "Allow public read wedding-music"
+  on storage.objects
+  for select
+  to anon, authenticated
+  using (bucket_id = 'wedding-music');
+
+drop policy if exists "Allow public insert wedding-music" on storage.objects;
+create policy "Allow public insert wedding-music"
+  on storage.objects
+  for insert
+  to anon, authenticated
+  with check (bucket_id = 'wedding-music');
+
+drop policy if exists "Allow public update wedding-music" on storage.objects;
+create policy "Allow public update wedding-music"
+  on storage.objects
+  for update
+  to anon, authenticated
+  using (bucket_id = 'wedding-music')
+  with check (bucket_id = 'wedding-music');
+
+drop policy if exists "Allow public delete wedding-music" on storage.objects;
+create policy "Allow public delete wedding-music"
+  on storage.objects
+  for delete
+  to anon, authenticated
+  using (bucket_id = 'wedding-music');`
