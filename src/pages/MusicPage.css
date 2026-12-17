@@ -618,6 +618,12 @@ body.mp-lock {
   background: rgba(255, 255, 255, 0.16);
 }
 
+.mp-pbtn.on {
+  background: rgba(159, 211, 180, 0.25);
+  border-color: var(--mp-accent);
+  color: var(--mp-accent);
+}
+
 .mp-pads-head .mp-sp {
   flex: 1;
 }
@@ -766,6 +772,15 @@ body.mp-lock {
     0 0 0 3px rgba(255, 255, 255, 0.18),
     0 0 30px var(--c1);
   animation: mp-padglow 1.2s ease-in-out infinite;
+}
+
+.mp-pad.editing {
+  border-color: rgba(231, 207, 155, 0.85);
+  border-style: dashed;
+}
+
+.mp-pad.editing:hover {
+  border-color: var(--mp-accent);
 }
 
 @keyframes mp-padglow {
@@ -1381,6 +1396,33 @@ body.mp-lock {
   gap: 8px;
   padding: 12px 20px 16px;
   border-top: 1px solid var(--mp-line);
+}
+
+.mp-modal-foot-split {
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.mp-modal-foot-right {
+  display: flex;
+  gap: 8px;
+}
+
+.mp-pad-loop-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--mp-ink);
+  cursor: pointer;
+}
+
+.mp-pad-loop-check input[type='checkbox'] {
+  accent-color: var(--mp-accent);
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
 }
 
 .mp-btn-cancel {

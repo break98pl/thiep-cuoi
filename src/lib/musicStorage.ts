@@ -44,6 +44,13 @@ const DB_NAME = 'musicplay-thiep-cuoi'
 const DB_VERSION = 2
 const DELETED_IDS_KEY = 'musicplay-deleted-tracks'
 const TRACK_ORDER_KEY = 'musicplay-track-order'
+const PAD_META_KEY = 'musicplay-pad-meta'
+
+export interface LocalPadMeta {
+  name?: string
+  url?: string
+  loop?: boolean
+}
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -122,6 +129,28 @@ export function saveTrackOrder(ids: string[]): void {
   try {
     if (!ids.length) localStorage.removeItem(TRACK_ORDER_KEY)
     else localStorage.setItem(TRACK_ORDER_KEY, JSON.stringify(Array.from(new Set(ids))))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadLocalPadMeta(): Record<string, LocalPadMeta> {
+  try {
+    const raw = localStorage.getItem(PAD_META_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, LocalPadMeta>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveLocalPadMeta(meta: Record<string, LocalPadMeta>): void {
+  try {
+    if (!Object.keys(meta).length) localStorage.removeItem(PAD_META_KEY)
+    else localStorage.setItem(PAD_META_KEY, JSON.stringify(meta))
   } catch {
     // ignore storage quota errors
   }

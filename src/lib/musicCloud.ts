@@ -24,6 +24,10 @@ export interface CloudPadRow {
   updated_at?: string
 }
 
+export interface CloudPadMeta {
+  loop?: boolean
+}
+
 export interface CloudMusicSnapshot {
   ready: boolean
   needsSetup: boolean
@@ -32,6 +36,7 @@ export interface CloudMusicSnapshot {
   pads: CloudPadRow[]
   deletedIds: string[]
   trackOrder: string[]
+  padMeta: Record<string, CloudPadMeta>
 }
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024 // 50 MB (Supabase free tier default limit)
@@ -61,6 +66,7 @@ export async function fetchCloudMusicState(): Promise<CloudMusicSnapshot> {
       pads: [],
       deletedIds: [],
       trackOrder: [],
+      padMeta: {},
     }
   }
 
@@ -74,7 +80,7 @@ export async function fetchCloudMusicState(): Promise<CloudMusicSnapshot> {
     client
       .from('music_settings')
       .select('key, value')
-      .in('key', ['deleted_default_ids', 'track_order']),
+      .in('key', ['deleted_default_ids', 'track_order', 'pad_meta']),
   ])
 
   const firstErr = tracksRes.error || padsRes.error || settingsRes.error
@@ -92,22 +98,30 @@ export async function fetchCloudMusicState(): Promise<CloudMusicSnapshot> {
       pads: [],
       deletedIds: [],
       trackOrder: [],
+      padMeta: {},
     }
   }
 
-  const settingsRows = (settingsRes.data as { key: string; value?: { ids?: unknown } }[]) || []
+  const settingsRows = (settingsRes.data as { key: string; value?: unknown }[]) || []
   const deletedRow = settingsRows.find((r) => r.key === 'deleted_default_ids')
   const orderRow = settingsRows.find((r) => r.key === 'track_order')
+  const padMetaRow = settingsRows.find((r) => r.key === 'pad_meta')
 
-  const rawDeleted = deletedRow?.value?.ids
+  const rawDeleted = (deletedRow?.value as { ids?: unknown } | undefined)?.ids
   const deletedIds = Array.isArray(rawDeleted)
     ? rawDeleted.filter((x): x is string => typeof x === 'string')
     : []
 
-  const rawOrder = orderRow?.value?.ids
+  const rawOrder = (orderRow?.value as { ids?: unknown } | undefined)?.ids
   const trackOrder = Array.isArray(rawOrder)
     ? rawOrder.filter((x): x is string => typeof x === 'string')
     : []
+
+  const rawPadMeta = padMetaRow?.value
+  const padMeta: Record<string, CloudPadMeta> =
+    rawPadMeta && typeof rawPadMeta === 'object' && !Array.isArray(rawPadMeta)
+      ? (rawPadMeta as Record<string, CloudPadMeta>)
+      : {}
 
   return {
     ready: true,
@@ -116,6 +130,7 @@ export async function fetchCloudMusicState(): Promise<CloudMusicSnapshot> {
     pads: (padsRes.data as CloudPadRow[]) || [],
     deletedIds,
     trackOrder,
+    padMeta,
   }
 }
 
@@ -194,6 +209,32 @@ export async function upsertCloudPad(row: CloudPadRow): Promise<void> {
     { onConflict: 'pad_id' }
   )
   if (error) throw new Error(`Lỗi lưu Pad lên Cloud: ${error.message}`)
+}
+
+export async function upsertCloudPadsBulk(rows: CloudPadRow[]): Promise<void> {
+  if (!rows.length) return
+  const client = createSupabaseClient()
+  if (!client) throw new Error('Chưa cấu hình Supabase.')
+  const now = new Date().toISOString()
+  const { error } = await client.from('music_pads').upsert(
+    rows.map((r) => ({ ...r, updated_at: now })),
+    { onConflict: 'pad_id' }
+  )
+  if (error) throw new Error(`Lỗi đồng bộ danh sách Pad lên Cloud: ${error.message}`)
+}
+
+export async function saveCloudPadMeta(meta: Record<string, CloudPadMeta>): Promise<void> {
+  const client = createSupabaseClient()
+  if (!client) return
+  const { error } = await client.from('music_settings').upsert(
+    {
+      key: 'pad_meta',
+      value: meta,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'key' }
+  )
+  if (error) throw new Error(`Lỗi đồng bộ tuỳ chọn Pad lên Cloud: ${error.message}`)
 }
 
 export async function deleteCloudPad(padId: string, storagePath?: string | null): Promise<void> {

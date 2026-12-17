@@ -31,6 +31,7 @@ import {
 } from '../lib/musicConfig'
 import {
   clearCloudOverridesAndDeleted,
+  type CloudPadMeta,
   type CloudPadRow,
   type CloudTrackRow,
   deleteCloudAudioFile,
@@ -38,18 +39,23 @@ import {
   deleteCloudTrack,
   fetchCloudMusicState,
   saveCloudDeletedIds,
+  saveCloudPadMeta,
   saveCloudTrackOrder,
   uploadAudioToCloud,
   upsertCloudPad,
+  upsertCloudPadsBulk,
   upsertCloudTrack,
 } from '../lib/musicCloud'
 import {
   dbDo,
   loadDeletedTrackIds,
+  loadLocalPadMeta,
   loadTrackOrder,
+  type LocalPadMeta,
   lsStore,
   playSynthSfx,
   saveDeletedTrackIds,
+  saveLocalPadMeta,
   saveTrackOrder,
   type StoredCustomTrack,
   type StoredPadAudio,
@@ -187,10 +193,29 @@ export default function MusicPage() {
   )
   const [cloudTracks, setCloudTracks] = useState<CloudTrackRow[]>([])
   const [cloudPads, setCloudPads] = useState<Record<string, CloudPadRow>>({})
+  const [cloudPadMeta, setCloudPadMeta] = useState<Record<string, CloudPadMeta>>({})
+  const [localPadMeta, setLocalPadMeta] = useState<Record<string, LocalPadMeta>>(() =>
+    loadLocalPadMeta()
+  )
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [cloudModalOpen, setCloudModalOpen] = useState(false)
   const [cloudBusy, setCloudBusy] = useState(false)
   const [cloudSqlCopied, setCloudSqlCopied] = useState(false)
+
+  // Pad Edit Mode & Edit Pad modal state
+  const [padEditMode, setPadEditMode] = useState(false)
+  const [padEditorTarget, setPadEditorTarget] = useState<{
+    tabIdx: number
+    padIdx: number
+    id: string
+  } | null>(null)
+  const [padFormName, setPadFormName] = useState('')
+  const [padFormSourceType, setPadFormSourceType] = useState<'file' | 'url'>('file')
+  const [padFormUrl, setPadFormUrl] = useState('')
+  const [padFormFile, setPadFormFile] = useState<File | null>(null)
+  const [padFormLoop, setPadFormLoop] = useState(false)
+  const [padFormError, setPadFormError] = useState('')
+  const [padFormSaving, setPadFormSaving] = useState(false)
 
   const cloudStatusRef = useRef(cloudStatus)
   cloudStatusRef.current = cloudStatus
@@ -198,8 +223,14 @@ export default function MusicPage() {
   cloudTracksRef.current = cloudTracks
   const cloudPadsRef = useRef(cloudPads)
   cloudPadsRef.current = cloudPads
+  const cloudPadMetaRef = useRef(cloudPadMeta)
+  cloudPadMetaRef.current = cloudPadMeta
+  const localPadMetaRef = useRef(localPadMeta)
+  localPadMetaRef.current = localPadMeta
   const cloudModalOpenRef = useRef(cloudModalOpen)
   cloudModalOpenRef.current = cloudModalOpen
+  const padEditorOpenRef = useRef(false)
+  padEditorOpenRef.current = padEditorTarget !== null
 
   // Track Add / Edit modal state
   const [editorOpen, setEditorOpen] = useState(false)
@@ -1091,6 +1122,7 @@ export default function MusicPage() {
           padMap[p.pad_id] = p
         })
         setCloudPads(padMap)
+        setCloudPadMeta(snap.padMeta)
         setDeletedIds(snap.deletedIds)
         saveDeletedTrackIds(snap.deletedIds)
         setTrackOrder(snap.trackOrder)
@@ -1213,6 +1245,75 @@ export default function MusicPage() {
       setCloudBusy(false)
     }
   }, [baseWebTracks, customTrackRecs, deletedIds, overrideMap, syncFromCloud, toast, trackOrder])
+
+  const syncAllPadsToCloud = useCallback(async () => {
+    if (cloudStatusRef.current !== 'ready') return
+    setCloudBusy(true)
+    try {
+      const localPads =
+        (await dbDo<StoredPadAudio[]>('pads', 'readonly', (st) => st.getAll()).catch(() => [])) ||
+        []
+      const localPadById = new Map(localPads.map((p) => [p.id, p]))
+      const rows: CloudPadRow[] = []
+      const nextPadMeta: Record<string, CloudPadMeta> = { ...cloudPadMetaRef.current }
+
+      for (let tIdx = 0; tIdx < PAD_TABS.length; tIdx++) {
+        const tb = PAD_TABS[tIdx]
+        for (let pIdx = 0; pIdx < tb.pads.length; pIdx++) {
+          const def = tb.pads[pIdx]
+          const id = `${tIdx}-${pIdx}`
+          const existing = cloudPadsRef.current[id]
+          const locMeta = localPadMetaRef.current[id]
+          const locFile = localPadById.get(id)
+
+          const effectiveName = existing?.name || locMeta?.name || def.name
+          const effectiveLoop =
+            cloudPadMetaRef.current[id]?.loop ?? locMeta?.loop ?? Boolean(def.loop)
+          nextPadMeta[id] = { loop: effectiveLoop }
+
+          if (existing) {
+            rows.push({
+              ...existing,
+              name: effectiveName,
+            })
+            continue
+          }
+
+          let audioUrl = locMeta?.url || getPadUrls(def)[0] || ''
+          let storagePath: string | null = null
+          let fileName: string | null = null
+
+          if (locFile) {
+            toast(`Đang tải file Pad lên Cloud: ${effectiveName}…`)
+            const up = await uploadAudioToCloud(locFile.blob, locFile.name, 'pads')
+            audioUrl = up.publicUrl
+            storagePath = up.storagePath
+            fileName = locFile.name
+            await dbDo('pads', 'readwrite', (st) => st.delete(id)).catch(() => {})
+          }
+
+          rows.push({
+            pad_id: id,
+            name: effectiveName,
+            audio_url: audioUrl,
+            storage_path: storagePath,
+            file_name: fileName,
+          })
+        }
+      }
+
+      await upsertCloudPadsBulk(rows)
+      await saveCloudPadMeta(nextPadMeta)
+      setLocalPadMeta({})
+      saveLocalPadMeta({})
+      await syncFromCloud(false)
+      toast(`Đã đồng bộ đủ ${rows.length} Pad nghi lễ lên Supabase!`)
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Lỗi đồng bộ danh sách Pad lên Cloud')
+    } finally {
+      setCloudBusy(false)
+    }
+  }, [syncFromCloud, toast])
 
   // ---------- Track Reordering (Drag & Drop + Up/Down, persisted to localStorage & Cloud) ----------
   const persistOrder = useCallback(
@@ -2129,7 +2230,9 @@ export default function MusicPage() {
       if (!def) return
       const id = `${tabIdx}-${padIdx}`
       const mode: PadMode = def.mode || 'music'
-      const loop = Boolean(def.loop)
+      const effectiveName = cloudPadsRef.current[id]?.name || localPadMetaRef.current[id]?.name || def.name
+      const loop =
+        cloudPadMetaRef.current[id]?.loop ?? localPadMetaRef.current[id]?.loop ?? Boolean(def.loop)
 
       if (mode === 'music') {
         Object.keys(padPlayersRef.current).forEach((k) => {
@@ -2138,7 +2241,7 @@ export default function MusicPage() {
       }
 
       const cloudPadUrl = cloudPadsRef.current[id]?.audio_url
-      const customUrl = cloudPadUrl || customPadUrlsRef.current[id]
+      const customUrl = cloudPadUrl || customPadUrlsRef.current[id] || localPadMetaRef.current[id]?.url
       const candidateUrls = customUrl ? [customUrl] : getPadUrls(def)
 
       const startSynthFallback = () => {
@@ -2161,7 +2264,7 @@ export default function MusicPage() {
         if (urlIndex >= candidateUrls.length) {
           if (startSynthFallback()) return
           if (!padsPlaying() && pausedByPadRef.current) resumeFromPad()
-          toast(`Chưa có file nhạc cho “${def.name}” (Chuột phải vào pad để gán file nhạc)`)
+          toast(`Chưa có file nhạc cho “${effectiveName}” (bật ✎ Sửa pad để gán nhạc)`)
           return
         }
         const a = new Audio(candidateUrls[urlIndex])
@@ -2219,42 +2322,201 @@ export default function MusicPage() {
     [startPad, stopPad]
   )
 
-  const handlePadContextMenu = useCallback(
-    async (e: React.MouseEvent, tabIdx: number, padIdx: number) => {
+  const openPadEditor = useCallback((tabIdx: number, padIdx: number) => {
+    const def = PAD_TABS[tabIdx]?.pads[padIdx]
+    if (!def) return
+    const id = `${tabIdx}-${padIdx}`
+    const cloudRow = cloudPadsRef.current[id]
+    const locMeta = localPadMetaRef.current[id]
+    const currentName = cloudRow?.name || locMeta?.name || def.name
+    const currentUrl = cloudRow?.audio_url || locMeta?.url || getPadUrls(def)[0] || ''
+    const currentLoop =
+      cloudPadMetaRef.current[id]?.loop ?? locMeta?.loop ?? Boolean(def.loop)
+
+    setPadEditorTarget({ tabIdx, padIdx, id })
+    setPadFormName(currentName)
+    setPadFormSourceType(cloudRow?.storage_path || customPadUrlsRef.current[id] ? 'file' : 'url')
+    setPadFormUrl(currentUrl)
+    setPadFormFile(null)
+    setPadFormLoop(currentLoop)
+    setPadFormError('')
+  }, [])
+
+  const closePadEditor = useCallback(() => {
+    setPadEditorTarget(null)
+    setPadFormFile(null)
+    setPadFormError('')
+  }, [])
+
+  const savePadModal = useCallback(
+    async (e: React.FormEvent) => {
       e.preventDefault()
-      const id = `${tabIdx}-${padIdx}`
+      if (!padEditorTarget || padFormSaving) return
+      const { tabIdx, padIdx, id } = padEditorTarget
       const def = PAD_TABS[tabIdx]?.pads[padIdx]
       if (!def) return
-      if (e.shiftKey && (cloudPadsRef.current[id] || customPadUrlsRef.current[id])) {
-        if (cloudStatusRef.current === 'ready' && cloudPadsRef.current[id]) {
-          try {
-            await deleteCloudPad(id, cloudPadsRef.current[id].storage_path)
-            setCloudPads((prev) => {
-              const next = { ...prev }
-              delete next[id]
-              return next
-            })
-          } catch (err) {
-            toast(err instanceof Error ? err.message : 'Lỗi gỡ Pad trên Cloud')
-            return
+
+      const name = padFormName.trim()
+      const cleanUrl = padFormUrl.trim()
+      if (!name) {
+        setPadFormError('Vui lòng nhập tên nút pad.')
+        return
+      }
+      if (padFormSourceType === 'url' && cleanUrl && !/^https?:\/\/.+/i.test(cleanUrl)) {
+        setPadFormError('Link nhạc phải bắt đầu bằng http:// hoặc https://.')
+        return
+      }
+
+      if (cloudStatusRef.current === 'ready') {
+        setPadFormSaving(true)
+        setPadFormError('')
+        try {
+          const existing = cloudPadsRef.current[id]
+          const oldPath = existing?.storage_path || null
+          let nextUrl = existing?.audio_url || getPadUrls(def)[0] || ''
+          let nextPath = oldPath
+          let nextFileName = existing?.file_name || null
+
+          if (padFormSourceType === 'file' && padFormFile) {
+            const up = await uploadAudioToCloud(padFormFile, padFormFile.name, 'pads')
+            nextUrl = up.publicUrl
+            nextPath = up.storagePath
+            nextFileName = padFormFile.name
+            if (oldPath) void deleteCloudAudioFile(oldPath)
+          } else if (padFormSourceType === 'url' && cleanUrl) {
+            if (cleanUrl !== nextUrl) {
+              nextUrl = cleanUrl
+              if (oldPath) {
+                void deleteCloudAudioFile(oldPath)
+                nextPath = null
+                nextFileName = null
+              }
+            }
           }
+
+          const row: CloudPadRow = {
+            pad_id: id,
+            name,
+            audio_url: nextUrl,
+            storage_path: nextPath,
+            file_name: nextFileName,
+          }
+          await upsertCloudPad(row)
+          setCloudPads((prev) => ({ ...prev, [id]: row }))
+
+          const nextMeta: Record<string, CloudPadMeta> = {
+            ...cloudPadMetaRef.current,
+            [id]: { loop: padFormLoop },
+          }
+          await saveCloudPadMeta(nextMeta)
+          setCloudPadMeta(nextMeta)
+
+          setPadEditorTarget(null)
+          setPadFormFile(null)
+          toast(`Đã lưu pad “${name}” lên Supabase Cloud`)
+        } catch (err) {
+          setPadFormError(err instanceof Error ? err.message : 'Lỗi lưu pad lên Cloud')
+        } finally {
+          setPadFormSaving(false)
         }
-        if (customPadUrlsRef.current[id]) {
-          URL.revokeObjectURL(customPadUrlsRef.current[id])
-          setCustomPadUrls((prev) => {
+        return
+      }
+
+      // Local fallback when Cloud is not active
+      if (padFormSourceType === 'file' && padFormFile) {
+        const prevUrl = customPadUrlsRef.current[id]
+        if (prevUrl) URL.revokeObjectURL(prevUrl)
+        const objUrl = URL.createObjectURL(padFormFile)
+        setCustomPadUrls((prev) => ({ ...prev, [id]: objUrl }))
+        const rec: StoredPadAudio = { id, name: padFormFile.name, blob: padFormFile }
+        dbDo('pads', 'readwrite', (st) => st.put(rec)).catch(() => {})
+      }
+
+      const nextLocMeta: Record<string, LocalPadMeta> = {
+        ...localPadMetaRef.current,
+        [id]: {
+          name,
+          url: padFormSourceType === 'url' && cleanUrl ? cleanUrl : localPadMetaRef.current[id]?.url,
+          loop: padFormLoop,
+        },
+      }
+      setLocalPadMeta(nextLocMeta)
+      saveLocalPadMeta(nextLocMeta)
+      setPadEditorTarget(null)
+      setPadFormFile(null)
+      toast(`Đã lưu pad “${name}” (cục bộ trên máy này)`)
+    },
+    [
+      padEditorTarget,
+      padFormFile,
+      padFormLoop,
+      padFormName,
+      padFormSaving,
+      padFormSourceType,
+      padFormUrl,
+      toast,
+    ]
+  )
+
+  const resetPadToDefault = useCallback(async () => {
+    if (!padEditorTarget || padFormSaving) return
+    const { tabIdx, padIdx, id } = padEditorTarget
+    const def = PAD_TABS[tabIdx]?.pads[padIdx]
+    if (!def) return
+
+    if (cloudStatusRef.current === 'ready') {
+      setPadFormSaving(true)
+      try {
+        const existing = cloudPadsRef.current[id]
+        if (existing) {
+          await deleteCloudPad(id, existing.storage_path)
+          setCloudPads((prev) => {
             const next = { ...prev }
             delete next[id]
             return next
           })
-          dbDo('pads', 'readwrite', (st) => st.delete(id)).catch(() => {})
         }
-        toast(`Đã gỡ file nhạc gán cho “${def.name}”`)
+        if (cloudPadMetaRef.current[id]) {
+          const nextMeta = { ...cloudPadMetaRef.current }
+          delete nextMeta[id]
+          await saveCloudPadMeta(nextMeta)
+          setCloudPadMeta(nextMeta)
+        }
+      } catch (err) {
+        setPadFormError(err instanceof Error ? err.message : 'Lỗi khôi phục pad')
+        setPadFormSaving(false)
         return
+      } finally {
+        setPadFormSaving(false)
       }
-      assignPadTargetRef.current = id
-      padFileInputRef.current?.click()
+    }
+
+    if (customPadUrlsRef.current[id]) {
+      URL.revokeObjectURL(customPadUrlsRef.current[id])
+      setCustomPadUrls((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      dbDo('pads', 'readwrite', (st) => st.delete(id)).catch(() => {})
+    }
+    if (localPadMetaRef.current[id]) {
+      const nextLoc = { ...localPadMetaRef.current }
+      delete nextLoc[id]
+      setLocalPadMeta(nextLoc)
+      saveLocalPadMeta(nextLoc)
+    }
+
+    setPadEditorTarget(null)
+    toast(`Đã khôi phục pad “${def.name}” về mặc định`)
+  }, [padEditorTarget, padFormSaving, toast])
+
+  const handlePadContextMenu = useCallback(
+    (e: React.MouseEvent, tabIdx: number, padIdx: number) => {
+      e.preventDefault()
+      openPadEditor(tabIdx, padIdx)
     },
-    [toast]
+    [openPadEditor]
   )
 
   const handlePadFileChange = useCallback(
@@ -2606,7 +2868,8 @@ export default function MusicPage() {
           audioRef.current &&
           !audioRef.current.paused &&
           !editorOpenRef.current &&
-          !cloudModalOpenRef.current
+          !cloudModalOpenRef.current &&
+          !padEditorOpenRef.current
         ) {
           setIsIdle(true)
         }
@@ -2701,6 +2964,10 @@ export default function MusicPage() {
         if (e.key === 'Escape') setCloudModalOpen(false)
         return
       }
+      if (padEditorOpenRef.current) {
+        if (e.key === 'Escape') closePadEditor()
+        return
+      }
       if (editorOpenRef.current) {
         if (e.key === 'Escape') closeEditorModal()
         return
@@ -2760,6 +3027,7 @@ export default function MusicPage() {
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [
     closeEditorModal,
+    closePadEditor,
     endSync,
     markSync,
     nextTrack,
@@ -2777,6 +3045,11 @@ export default function MusicPage() {
   ])
 
   const currentTrack = tracks[safeIdx] || BUILTIN_TRACKS[0]
+  const totalPadCount = useMemo(
+    () => PAD_TABS.reduce((acc, tb) => acc + tb.pads.length, 0),
+    []
+  )
+  const syncedPadCount = Object.keys(cloudPads).length
   const hasDefaultChanges =
     deletedIds.length > 0 ||
     trackOrder.length > 0 ||
@@ -3077,6 +3350,14 @@ export default function MusicPage() {
           </label>
           <button
             type="button"
+            className={`mp-pbtn${padEditMode ? ' on' : ''}`}
+            title="Bật/tắt chế độ sửa tên, file nhạc và lặp lại cho từng Pad nghi lễ"
+            onClick={() => setPadEditMode((prev) => !prev)}
+          >
+            {padEditMode ? '✓ Xong sửa' : '✎ Sửa pad'}
+          </button>
+          <button
+            type="button"
             className="mp-pbtn stop"
             title="Dừng mọi pad, nhạc nền tiếp tục phát (Esc)"
             onClick={() => stopAllPads(false)}
@@ -3108,14 +3389,20 @@ export default function MusicPage() {
                     const colors = palette.pads[pIdx % 2]
                     const keyLabel = (PAD_KEYS[tIdx]?.[pIdx] || '').toUpperCase()
                     const isPadPlaying = Boolean(playingPadIds[id])
-                    const hasCustom = Boolean(cloudPads[id] || customPadUrls[id])
+                    const cloudRow = cloudPads[id]
+                    const locMeta = localPadMeta[id]
+                    const displayName = cloudRow?.name || locMeta?.name || def.name
+                    const isLoop =
+                      cloudPadMeta[id]?.loop ?? locMeta?.loop ?? Boolean(def.loop)
+                    const hasCustom = Boolean(cloudRow || customPadUrls[id] || locMeta)
                     const mode = def.mode || 'music'
-                    const badge =
-                      mode === 'sfx'
+                    const badge = padEditMode
+                      ? '✎'
+                      : mode === 'sfx'
                         ? '✨'
-                        : def.loop
+                        : isLoop
                           ? '🔁'
-                          : cloudPads[id]
+                          : cloudRow
                             ? '☁️'
                             : hasCustom
                               ? '🎵'
@@ -3126,24 +3413,33 @@ export default function MusicPage() {
                       <button
                         key={id}
                         type="button"
-                        className={`mp-pad${isPadPlaying ? ' playing' : ''}`}
+                        className={`mp-pad${isPadPlaying ? ' playing' : ''}${
+                          padEditMode ? ' editing' : ''
+                        }`}
                         style={
                           {
                             '--c1': colors[0],
                             '--c2': colors[1],
                           } as React.CSSProperties
                         }
-                        title={`${tb.name} · ${def.name}${
-                          mode === 'sfx' ? ' (hiệu ứng, phát chồng)' : ''
-                        }${keyLabel ? ` · phím ${keyLabel}` : ''} · Chuột phải để gán file nhạc`}
-                        onClick={() => togglePad(tIdx, pIdx)}
+                        title={
+                          padEditMode
+                            ? `Bấm để sửa pad “${displayName}”`
+                            : `${tb.name} · ${displayName}${
+                                keyLabel ? ` · phím ${keyLabel}` : ''
+                              } · Chuột phải để sửa`
+                        }
+                        onClick={() => {
+                          if (padEditMode) openPadEditor(tIdx, pIdx)
+                          else togglePad(tIdx, pIdx)
+                        }}
                         onContextMenu={(e) => handlePadContextMenu(e, tIdx, pIdx)}
                       >
                         <span className="mp-k">
                           <span>{keyLabel}</span>
                           <i>{badge}</i>
                         </span>
-                        <span className="mp-n">{def.name}</span>
+                        <span className="mp-n">{displayName}</span>
                         <span className="mp-pbar" style={{ width: `${pct}%` }} />
                       </button>
                     )
@@ -3524,6 +3820,18 @@ export default function MusicPage() {
                   <div className="mp-cloud-actions">
                     <button
                       type="button"
+                      className="mp-btn-save"
+                      disabled={cloudBusy}
+                      onClick={() => void syncAllPadsToCloud()}
+                    >
+                      {cloudBusy
+                        ? 'Đang đồng bộ…'
+                        : syncedPadCount < totalPadCount
+                          ? `🎛️ Lưu đủ ${totalPadCount} Pad lên Supabase`
+                          : `🎛️ Cập nhật lại ${totalPadCount} Pad lên Supabase`}
+                    </button>
+                    <button
+                      type="button"
                       className="mp-btn-cancel"
                       disabled={cloudBusy}
                       onClick={() => void syncFromCloud(true)}
@@ -3772,6 +4080,147 @@ export default function MusicPage() {
                     ? 'Lưu thay đổi'
                     : 'Thêm vào danh sách'}
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {padEditorTarget && (
+        <div
+          className="mp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sửa Pad nghi lễ"
+          onClick={closePadEditor}
+        >
+          <form className="mp-modal" onClick={(e) => e.stopPropagation()} onSubmit={savePadModal}>
+            <div className="mp-modal-head">
+              <h3>🎛️ Sửa Pad nghi lễ</h3>
+              <button
+                type="button"
+                className="mp-modal-close"
+                aria-label="Đóng"
+                onClick={closePadEditor}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mp-modal-body">
+              <label className="mp-field">
+                <span>Tên hiển thị trên nút pad *</span>
+                <input
+                  type="text"
+                  placeholder="VD: Cô dâu chú rể lên sân khấu"
+                  value={padFormName}
+                  onChange={(e) => setPadFormName(e.target.value)}
+                  required
+                />
+              </label>
+
+              <div className="mp-field">
+                <span>Nguồn nhạc của pad</span>
+                <div className="mp-seg">
+                  <button
+                    type="button"
+                    className={padFormSourceType === 'file' ? 'on' : ''}
+                    onClick={() => {
+                      setPadFormSourceType('file')
+                      setPadFormError('')
+                    }}
+                  >
+                    📂 Tải file từ máy
+                  </button>
+                  <button
+                    type="button"
+                    className={padFormSourceType === 'url' ? 'on' : ''}
+                    onClick={() => {
+                      setPadFormSourceType('url')
+                      setPadFormError('')
+                    }}
+                  >
+                    🔗 Dán link nhạc
+                  </button>
+                </div>
+              </div>
+
+              {padFormSourceType === 'file' ? (
+                <div className="mp-field">
+                  <label className="mp-file-pick">
+                    <span>
+                      {padFormFile
+                        ? `🎵 ${padFormFile.name}`
+                        : `Chọn file nhạc mới (.mp3, .m4a, .wav…) — để trống nếu giữ nhạc hiện tại${
+                            cloudPads[padEditorTarget.id]?.file_name
+                              ? ` (${cloudPads[padEditorTarget.id].file_name})`
+                              : ''
+                          }`}
+                    </span>
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null
+                        e.target.value = ''
+                        if (f) {
+                          setPadFormFile(f)
+                          setPadFormError('')
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <label className="mp-field">
+                  <span>Đường dẫn file nhạc (URL)</span>
+                  <input
+                    type="url"
+                    placeholder="https://.../nhac-nghi-le.m4a"
+                    value={padFormUrl}
+                    onChange={(e) => setPadFormUrl(e.target.value)}
+                  />
+                </label>
+              )}
+
+              <label className="mp-pad-loop-check">
+                <input
+                  type="checkbox"
+                  checked={padFormLoop}
+                  onChange={(e) => setPadFormLoop(e.target.checked)}
+                />
+                <span>🔁 Lặp lại liên tục cho đến khi bấm dừng</span>
+              </label>
+
+              {padFormError && <div className="mp-form-error">{padFormError}</div>}
+            </div>
+
+            <div className="mp-modal-foot mp-modal-foot-split">
+              <button
+                type="button"
+                className="mp-btn-cancel"
+                disabled={padFormSaving}
+                onClick={() => void resetPadToDefault()}
+              >
+                ↺ Về mặc định
+              </button>
+              <div className="mp-modal-foot-right">
+                <button
+                  type="button"
+                  className="mp-btn-cancel"
+                  disabled={padFormSaving}
+                  onClick={closePadEditor}
+                >
+                  Huỷ
+                </button>
+                <button type="submit" className="mp-btn-save" disabled={padFormSaving}>
+                  {padFormSaving
+                    ? 'Đang lưu…'
+                    : cloudStatus === 'ready'
+                      ? '☁️ Lưu lên Cloud'
+                      : 'Lưu thay đổi'}
+                </button>
+              </div>
             </div>
           </form>
         </div>

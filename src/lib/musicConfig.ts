@@ -265,15 +265,6 @@ export const PAD_TABS: PadTabDef[] = [
       { name: 'Đoạn lễ 6', slug: '22-doan-le-6' },
     ],
   },
-  {
-    name: 'Hiệu ứng',
-    pads: [
-      { name: '🥂 Nâng ly · Dô!', slug: 'sfx/fanfare.mp3', mode: 'sfx', synthSfx: 'fanfare' },
-      { name: '🥁 Trống hồi hộp', slug: 'sfx/drum-roll.mp3', mode: 'sfx', synthSfx: 'drum-roll' },
-      { name: '🧨 Pháo mừng', slug: 'sfx/firecrackers.mp3', mode: 'sfx', synthSfx: 'firecrackers' },
-      { name: '🔔 Cồng', slug: 'sfx/gong.mp3', mode: 'sfx', synthSfx: 'gong' },
-    ],
-  },
 ]
 
 // Phím tắt từng nhóm (tránh phím đã dùng: k f r s l t [ ])
@@ -281,7 +272,6 @@ export const PAD_KEYS: string[][] = [
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='],
   ['q', 'w', 'e', 'y'],
   ['u', 'i', 'o', 'p', 'a', 'd'],
-  ['z', 'x', 'c', 'v'],
 ]
 
 export const GROUP_COLORS: { label: string; pads: [string, string][] }[] = [
@@ -304,13 +294,6 @@ export const GROUP_COLORS: { label: string; pads: [string, string][] }[] = [
     pads: [
       ['#2F6B4F', '#173A2A'],
       ['#3A7558', '#1D4030'],
-    ],
-  },
-  {
-    label: '#A9B8EA',
-    pads: [
-      ['#3D4F8C', '#1F2A4E'],
-      ['#4A5B95', '#253159'],
     ],
   },
 ]
