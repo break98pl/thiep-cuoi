@@ -43,10 +43,17 @@ export function saveSupabaseConfig(url: string, anonKey: string) {
   localStorage.setItem(STORAGE_ANON_KEY, anonKey.trim())
 }
 
+let cachedClient: SupabaseClient | null = null
+let cachedKey = ''
+
 export function createSupabaseClient(): SupabaseClient | null {
   const { url, anonKey, isConfigured } = getSupabaseConfig()
   if (!isConfigured) return null
-  return createClient(url, anonKey)
+  const sig = `${url}|${anonKey}`
+  if (cachedClient && cachedKey === sig) return cachedClient
+  cachedClient = createClient(url, anonKey)
+  cachedKey = sig
+  return cachedClient
 }
 
 export const SUPABASE_SQL_SCHEMA = `create table if not exists public.guests (

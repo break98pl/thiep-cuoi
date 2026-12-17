@@ -155,6 +155,7 @@ async function walkDirectory(
 
 export default function MusicPage() {
   const rootRef = useRef<HTMLDivElement | null>(null)
+  const glowRef = useRef<HTMLDivElement | null>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const lyBoxRef = useRef<HTMLDivElement | null>(null)
   const lyTrackRef = useRef<HTMLDivElement | null>(null)
@@ -2560,16 +2561,18 @@ export default function MusicPage() {
     [toast]
   )
 
-  // ---------- Background slideshow ----------
+  // ---------- Background slideshow (lightweight on iOS/mobile to avoid GPU OOM reloads) ----------
   useEffect(() => {
-    const pool = [...GALLERY_PHOTOS]
-    if (!pool.length) pool.push(HERO_COVER)
-    pool.sort(() => Math.random() - 0.5)
+    const fullPool = GALLERY_PHOTOS.length ? [...GALLERY_PHOTOS] : [HERO_COVER]
+    fullPool.sort(() => Math.random() - 0.5)
+    // Trên iOS/mobile chỉ xoay vòng tối đa 6 ảnh và chu kỳ chậm hơn để không tràn RAM GPU Safari
+    const pool = IS_MOBILE ? fullPool.slice(0, 6) : fullPool
     let photoIdx = 0
     let front: 0 | 1 = 0
     let cancelled = false
 
     const nextBg = () => {
+      if (document.hidden) return
       const url = pool[photoIdx++ % pool.length]
       const img = new Image()
       img.onload = () => {
@@ -2582,7 +2585,7 @@ export default function MusicPage() {
     }
 
     nextBg()
-    const timer = window.setInterval(nextBg, 9000)
+    const timer = window.setInterval(nextBg, IS_MOBILE ? 25000 : 9000)
     return () => {
       cancelled = true
       window.clearInterval(timer)
@@ -2595,40 +2598,59 @@ export default function MusicPage() {
     return () => window.clearInterval(timer)
   }, [showCaption])
 
-  // ---------- RAF loop: lyrics + audio glow meter ----------
+  // ---------- RAF loop: lyrics + audio glow meter (only runs while playing, scoped to glowRef) ----------
   useEffect(() => {
+    const onResize = () => lyTick(true)
+    window.addEventListener('resize', onResize)
+
+    const glowEl = glowRef.current
+    if (!isPlaying) {
+      if (glowEl) glowEl.style.setProperty('--mp-lvl', '0')
+      return () => {
+        window.removeEventListener('resize', onResize)
+      }
+    }
+
+    // Trên iOS/mobile không cần chạy JS 60fps nếu bài không có lời LRC (vòng sáng dùng CSS nhẹ hơn)
+    if (IS_MOBILE && !lyLines) {
+      return () => {
+        window.removeEventListener('resize', onResize)
+      }
+    }
+
     let rafId = 0
     let lvl = 0
     const tick = () => {
-      lyTick(false)
-      const audio = audioRef.current
-      const rootEl = rootRef.current
-      if (audio && rootEl) {
-        const pipe = audioPipelineMap.get(audio)
-        if (pipe && !audio.paused) {
-          pipe.analyser.getByteFrequencyData(pipe.freq)
-          let sum = 0
-          for (let i = 0; i < 16; i++) sum += pipe.freq[i]
-          const target = Math.min(1, Math.max(0, (sum / 16 - 90) / 140))
-          lvl += (target - lvl) * 0.35
-        } else if (!audio.paused) {
-          const pulse = 0.3 + 0.22 * Math.sin(performance.now() / 260)
-          lvl += (pulse - lvl) * 0.2
-        } else {
-          lvl *= 0.9
+      if (lyLines) lyTick(false)
+      if (!IS_MOBILE) {
+        const audio = audioRef.current
+        const targetGlow = glowRef.current
+        if (audio && targetGlow) {
+          const pipe = audioPipelineMap.get(audio)
+          if (pipe && !audio.paused) {
+            pipe.analyser.getByteFrequencyData(pipe.freq)
+            let sum = 0
+            for (let i = 0; i < 16; i++) sum += pipe.freq[i]
+            const target = Math.min(1, Math.max(0, (sum / 16 - 90) / 140))
+            lvl += (target - lvl) * 0.35
+          } else if (!audio.paused) {
+            const pulse = 0.3 + 0.22 * Math.sin(performance.now() / 260)
+            lvl += (pulse - lvl) * 0.2
+          } else {
+            lvl *= 0.9
+          }
+          targetGlow.style.setProperty('--mp-lvl', lvl.toFixed(3))
         }
-        rootEl.style.setProperty('--mp-lvl', lvl.toFixed(3))
       }
       rafId = window.requestAnimationFrame(tick)
     }
     rafId = window.requestAnimationFrame(tick)
-    const onResize = () => lyTick(true)
-    window.addEventListener('resize', onResize)
+
     return () => {
       window.cancelAnimationFrame(rafId)
       window.removeEventListener('resize', onResize)
     }
-  }, [lyTick])
+  }, [isPlaying, lyLines, lyTick])
 
   // ---------- Initial data load (IndexedDB custom tracks, overrides, pads, local dir, web folder, track 0) ----------
   useEffect(() => {
@@ -3073,6 +3095,7 @@ export default function MusicPage() {
 
   const rootClassName = [
     'mp-root',
+    IS_MOBILE ? 'mp-mobile' : '',
     isPlaying ? 'mp-playing' : '',
     needTap ? 'mp-need-tap' : '',
     pausedByPad ? 'mp-ducked' : '',
@@ -3125,7 +3148,7 @@ export default function MusicPage() {
       {/* Sân khấu chính: đĩa than + thông tin bài hát */}
       <main className="mp-stage">
         <div className="mp-disc-wrap">
-          <div className="mp-glow" />
+          <div ref={glowRef} className="mp-glow" />
           <div className="mp-vinyl">
             <div className="mp-label">
               <img
@@ -3642,7 +3665,10 @@ export default function MusicPage() {
                           className="mp-thumb"
                           src={t.cover || HERO_COVER}
                           alt=""
+                          width={32}
+                          height={32}
                           loading="lazy"
+                          decoding="async"
                         />
                         <span className="mp-meta">
                           <div className="mp-t">{t.title}</div>
@@ -4237,7 +4263,7 @@ export default function MusicPage() {
       <div className="mp-drop">Thả file nhạc vào đây 🎵</div>
       <div className={`mp-toast${toastShow ? ' show' : ''}`}>{toastMsg}</div>
 
-      <audio ref={audioRef} preload="auto" crossOrigin="anonymous" />
+      <audio ref={audioRef} preload={IS_MOBILE ? 'metadata' : 'auto'} crossOrigin="anonymous" />
     </div>
   )
 }
