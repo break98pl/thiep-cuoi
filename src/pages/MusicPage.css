@@ -868,7 +868,13 @@ body.mp-lock {
 }
 
 .mp-drawer-header {
-  padding: 14px 16px 2px;
+  padding: 12px 14px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mp-drawer-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -877,7 +883,7 @@ body.mp-lock {
 
 .mp-drawer h2 {
   font-family: 'Playfair Display', Georgia, serif;
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   font-weight: 700;
   color: var(--mp-ink);
 }
@@ -885,18 +891,35 @@ body.mp-lock {
 .mp-header-btns {
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
+  gap: 6px;
 }
 
-.mp-cloud-pill {
-  font-size: 0.72rem;
+.mp-cloud-pill,
+.mp-sort-pill {
+  flex: 1;
+  font-size: 0.74rem;
   font-weight: 700;
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 9999px;
   border: 1px solid var(--mp-line);
   white-space: nowrap;
-  transition: background 0.2s, filter 0.2s;
+  text-align: center;
+  transition: background 0.2s, border-color 0.2s, filter 0.2s;
+}
+
+.mp-sort-pill {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--mp-ink);
+}
+
+.mp-sort-pill:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.mp-sort-pill.on {
+  background: rgba(159, 211, 180, 0.24);
+  border-color: var(--mp-accent);
+  color: var(--mp-accent);
 }
 
 .mp-cloud-pill.ok {
@@ -967,6 +990,30 @@ body.mp-lock {
   background: rgba(159, 211, 180, 0.16);
 }
 
+.mp-item.sorting {
+  cursor: grab;
+}
+
+.mp-item.dragging {
+  opacity: 0.42;
+  cursor: grabbing;
+}
+
+.mp-item.drag-over {
+  box-shadow: inset 0 2px 0 var(--mp-accent);
+  background: rgba(159, 211, 180, 0.14);
+}
+
+.mp-drag-grip {
+  width: 18px;
+  text-align: center;
+  color: var(--mp-accent);
+  font-size: 0.9em;
+  letter-spacing: -1px;
+  flex-shrink: 0;
+  cursor: grab;
+}
+
 .mp-item .mp-num {
   width: 18px;
   font-size: 0.8em;
@@ -1019,6 +1066,7 @@ body.mp-lock {
   transition: opacity 0.15s;
 }
 
+.mp-item-acts.always,
 .mp-item:hover .mp-item-acts,
 .mp-item:focus-within .mp-item-acts,
 .mp-item.cur .mp-item-acts {
@@ -1034,6 +1082,22 @@ body.mp-lock {
   place-items: center;
   font-size: 0.85rem;
   transition: background 0.15s, color 0.15s;
+}
+
+.mp-act-btn.move {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--mp-ink);
+  font-weight: 700;
+}
+
+.mp-act-btn.move:hover:not(:disabled) {
+  background: rgba(159, 211, 180, 0.25);
+  color: var(--mp-accent);
+}
+
+.mp-act-btn.move:disabled {
+  opacity: 0.28;
+  cursor: default;
 }
 
 .mp-act-btn.edit:hover {

@@ -38,6 +38,7 @@ import {
   deleteCloudTrack,
   fetchCloudMusicState,
   saveCloudDeletedIds,
+  saveCloudTrackOrder,
   uploadAudioToCloud,
   upsertCloudPad,
   upsertCloudTrack,
@@ -45,9 +46,11 @@ import {
 import {
   dbDo,
   loadDeletedTrackIds,
+  loadTrackOrder,
   lsStore,
   playSynthSfx,
   saveDeletedTrackIds,
+  saveTrackOrder,
   type StoredCustomTrack,
   type StoredPadAudio,
   type StoredTempTrack,
@@ -165,6 +168,11 @@ export default function MusicPage() {
   const [overrideMap, setOverrideMap] = useState<Record<string, StoredTrackOverride>>({})
   const [overrideBlobUrls, setOverrideBlobUrls] = useState<Record<string, string>>({})
   const [deletedIds, setDeletedIds] = useState<string[]>(() => loadDeletedTrackIds())
+  const [trackOrder, setTrackOrder] = useState<string[]>(() => loadTrackOrder())
+  const [sortMode, setSortMode] = useState(false)
+  const [draggingTrackId, setDraggingTrackId] = useState<string | null>(null)
+  const [dragOverTrackId, setDragOverTrackId] = useState<string | null>(null)
+  const draggingGroupRef = useRef<TrackGroupKey | null>(null)
 
   const customBlobUrlsRef = useRef(customBlobUrls)
   customBlobUrlsRef.current = customBlobUrls
@@ -329,7 +337,23 @@ export default function MusicPage() {
       else temp.push(item)
     })
 
-    return { main, web, local: localTracks, temp }
+    const orderIndex = new Map<string, number>()
+    trackOrder.forEach((id, pos) => orderIndex.set(id, pos))
+    const sortByOrder = (arr: TrackItem[]) => {
+      if (!orderIndex.size) return arr
+      return [...arr].sort((a, b) => {
+        const ia = orderIndex.has(a.id) ? orderIndex.get(a.id)! : Number.MAX_SAFE_INTEGER
+        const ib = orderIndex.has(b.id) ? orderIndex.get(b.id)! : Number.MAX_SAFE_INTEGER
+        return ia - ib
+      })
+    }
+
+    return {
+      main: sortByOrder(main),
+      web: sortByOrder(web),
+      local: localTracks,
+      temp: sortByOrder(temp),
+    }
   }, [
     baseWebTracks,
     cloudTracks,
@@ -340,6 +364,7 @@ export default function MusicPage() {
     localTracks,
     overrideBlobUrls,
     overrideMap,
+    trackOrder,
   ])
 
   const groupsRef = useRef(groups)
@@ -1068,6 +1093,8 @@ export default function MusicPage() {
         setCloudPads(padMap)
         setDeletedIds(snap.deletedIds)
         saveDeletedTrackIds(snap.deletedIds)
+        setTrackOrder(snap.trackOrder)
+        saveTrackOrder(snap.trackOrder)
         if (showNotice) {
           toast(`Đã đồng bộ Cloud: ${snap.tracks.length} bài & ${snap.pads.length} pad`)
         }
@@ -1168,6 +1195,9 @@ export default function MusicPage() {
       if (deletedIds.length) {
         await saveCloudDeletedIds(deletedIds)
       }
+      if (trackOrder.length) {
+        await saveCloudTrackOrder(trackOrder)
+      }
 
       setCustomTrackRecs([])
       setOverrideMap({})
@@ -1182,7 +1212,63 @@ export default function MusicPage() {
     } finally {
       setCloudBusy(false)
     }
-  }, [baseWebTracks, customTrackRecs, deletedIds, overrideMap, syncFromCloud, toast])
+  }, [baseWebTracks, customTrackRecs, deletedIds, overrideMap, syncFromCloud, toast, trackOrder])
+
+  // ---------- Track Reordering (Drag & Drop + Up/Down, persisted to localStorage & Cloud) ----------
+  const persistOrder = useCallback(
+    (nextGroups: { main: TrackItem[]; web: TrackItem[]; temp: TrackItem[] }) => {
+      const nextOrder = [
+        ...nextGroups.main.map((t) => t.id),
+        ...nextGroups.web.map((t) => t.id),
+        ...nextGroups.temp.map((t) => t.id),
+      ]
+      setTrackOrder(nextOrder)
+      saveTrackOrder(nextOrder)
+      if (cloudStatusRef.current === 'ready') {
+        saveCloudTrackOrder(nextOrder).catch((err) => {
+          toast(err instanceof Error ? err.message : 'Lỗi lưu thứ tự lên Cloud')
+        })
+      }
+    },
+    [toast]
+  )
+
+  const moveTrackByOffset = useCallback(
+    (groupKey: 'main' | 'web' | 'temp', trackId: string, delta: -1 | 1) => {
+      const current = groupsRef.current
+      const list = [...current[groupKey]]
+      const from = list.findIndex((t) => t.id === trackId)
+      const to = from + delta
+      if (from < 0 || to < 0 || to >= list.length) return
+      const [moved] = list.splice(from, 1)
+      list.splice(to, 0, moved)
+      persistOrder({
+        main: groupKey === 'main' ? list : current.main,
+        web: groupKey === 'web' ? list : current.web,
+        temp: groupKey === 'temp' ? list : current.temp,
+      })
+    },
+    [persistOrder]
+  )
+
+  const reorderTrackInGroup = useCallback(
+    (groupKey: 'main' | 'web' | 'temp', fromId: string, toId: string) => {
+      if (fromId === toId) return
+      const current = groupsRef.current
+      const list = [...current[groupKey]]
+      const from = list.findIndex((t) => t.id === fromId)
+      const to = list.findIndex((t) => t.id === toId)
+      if (from < 0 || to < 0) return
+      const [moved] = list.splice(from, 1)
+      list.splice(to, 0, moved)
+      persistOrder({
+        main: groupKey === 'main' ? list : current.main,
+        web: groupKey === 'web' ? list : current.web,
+        temp: groupKey === 'temp' ? list : current.temp,
+      })
+    },
+    [persistOrder]
+  )
 
   // ---------- Persistent Track CRUD (Cloud Supabase + Local IndexedDB fallback) ----------
   const addFiles = useCallback(
@@ -1771,6 +1857,8 @@ export default function MusicPage() {
     setOverrideMap({})
     setDeletedIds([])
     saveDeletedTrackIds([])
+    setTrackOrder([])
+    saveTrackOrder([])
     dbDo('trackOverrides', 'readwrite', (st) => st.clear()).catch(() => {})
     if (cloudStatusRef.current === 'ready') {
       const defIds = Array.from(defaultTrackIdsRef.current)
@@ -2536,19 +2624,27 @@ export default function MusicPage() {
   // ---------- Drag & drop audio files ----------
   useEffect(() => {
     let dragDepth = 0
+    const isExternalFileDrag = (e: DragEvent) =>
+      Boolean(e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes('Files'))
     const onEnter = (e: DragEvent) => {
+      if (!isExternalFileDrag(e)) return
       e.preventDefault()
       dragDepth++
       setIsDragging(true)
     }
-    const onLeave = () => {
+    const onLeave = (e: DragEvent) => {
+      if (!isExternalFileDrag(e)) return
       if (--dragDepth <= 0) {
         dragDepth = 0
         setIsDragging(false)
       }
     }
-    const onOver = (e: DragEvent) => e.preventDefault()
+    const onOver = (e: DragEvent) => {
+      if (!isExternalFileDrag(e)) return
+      e.preventDefault()
+    }
     const onDrop = (e: DragEvent) => {
+      if (!isExternalFileDrag(e)) return
       e.preventDefault()
       dragDepth = 0
       setIsDragging(false)
@@ -2683,6 +2779,7 @@ export default function MusicPage() {
   const currentTrack = tracks[safeIdx] || BUILTIN_TRACKS[0]
   const hasDefaultChanges =
     deletedIds.length > 0 ||
+    trackOrder.length > 0 ||
     Object.keys(overrideMap).length > 0 ||
     cloudTracks.some((r) => defaultTrackIds.has(r.id))
   const pendingLocalCount =
@@ -3067,7 +3164,12 @@ export default function MusicPage() {
       {/* Danh sách phát nổi bên phải */}
       <aside className="mp-drawer" aria-label="Danh sách nhạc">
         <header className="mp-drawer-header">
-          <h2>Danh sách nhạc</h2>
+          <div className="mp-drawer-top">
+            <h2>Danh sách nhạc</h2>
+            <Link to="/" className="mp-home-link" title="Quay về thiệp cưới">
+              ← Thiệp
+            </Link>
+          </div>
           <div className="mp-header-btns">
             <button
               type="button"
@@ -3085,9 +3187,14 @@ export default function MusicPage() {
                   ? '☁️…'
                   : '☁️ Bật Cloud'}
             </button>
-            <Link to="/" className="mp-home-link" title="Quay về thiệp cưới">
-              ← Thiệp
-            </Link>
+            <button
+              type="button"
+              className={`mp-sort-pill${sortMode ? ' on' : ''}`}
+              title="Bật/tắt chế độ sắp xếp thứ tự bài hát (kéo thả hoặc bấm ↑ ↓)"
+              onClick={() => setSortMode((prev) => !prev)}
+            >
+              {sortMode ? '✓ Xong' : '⇅ Sắp xếp'}
+            </button>
           </div>
         </header>
 
@@ -3158,21 +3265,67 @@ export default function MusicPage() {
                       : GROUP_INFO[key].empty}
                   </div>
                 ) : (
-                  items.map((t) => {
+                  items.map((t, itemIdx) => {
                     const flatIdx = tracks.indexOf(t)
                     const isCur = flatIdx === safeIdx
                     const canModify = t.group !== 'local'
+                    const sortableGroup =
+                      key === 'main' || key === 'web' || key === 'temp' ? key : null
+                    const isDraggingThis = draggingTrackId === t.id
+                    const isDragOverThis =
+                      dragOverTrackId === t.id &&
+                      draggingTrackId !== t.id &&
+                      draggingGroupRef.current === key
+
                     return (
                       <div
                         key={t.id}
                         role="button"
                         tabIndex={0}
-                        className={`mp-item${isCur ? ' cur' : ''}`}
+                        draggable={Boolean(sortableGroup)}
+                        className={`mp-item${isCur ? ' cur' : ''}${
+                          sortMode && sortableGroup ? ' sorting' : ''
+                        }${isDraggingThis ? ' dragging' : ''}${
+                          isDragOverThis ? ' drag-over' : ''
+                        }`}
+                        onDragStart={(e) => {
+                          if (!sortableGroup) return
+                          draggingGroupRef.current = sortableGroup
+                          setDraggingTrackId(t.id)
+                          e.dataTransfer.effectAllowed = 'move'
+                          e.dataTransfer.setData('text/plain', t.id)
+                        }}
+                        onDragOver={(e) => {
+                          if (!sortableGroup || draggingGroupRef.current !== sortableGroup) return
+                          e.preventDefault()
+                          e.dataTransfer.dropEffect = 'move'
+                          if (dragOverTrackId !== t.id) setDragOverTrackId(t.id)
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverTrackId === t.id) setDragOverTrackId(null)
+                        }}
+                        onDrop={(e) => {
+                          if (!sortableGroup || draggingGroupRef.current !== sortableGroup) return
+                          e.preventDefault()
+                          e.stopPropagation()
+                          const fromId = draggingTrackId || e.dataTransfer.getData('text/plain')
+                          if (fromId) reorderTrackInGroup(sortableGroup, fromId, t.id)
+                          setDraggingTrackId(null)
+                          setDragOverTrackId(null)
+                          draggingGroupRef.current = null
+                        }}
+                        onDragEnd={() => {
+                          setDraggingTrackId(null)
+                          setDragOverTrackId(null)
+                          draggingGroupRef.current = null
+                        }}
                         onClick={() => {
+                          if (sortMode) return
                           if (padsPlaying()) stopAllPads(true)
                           loadTrack(flatIdx, true)
                         }}
                         onKeyDown={(e) => {
+                          if (sortMode) return
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault()
                             if (padsPlaying()) stopAllPads(true)
@@ -3180,9 +3333,15 @@ export default function MusicPage() {
                           }
                         }}
                       >
-                        <span className="mp-num">
-                          {isCur && isPlaying ? '♪' : flatIdx + 1}
-                        </span>
+                        {sortMode && sortableGroup ? (
+                          <span className="mp-drag-grip" title="Kéo thả để đổi vị trí">
+                            ⋮⋮
+                          </span>
+                        ) : (
+                          <span className="mp-num">
+                            {isCur && isPlaying ? '♪' : flatIdx + 1}
+                          </span>
+                        )}
                         <img
                           className="mp-thumb"
                           src={t.cover || HERO_COVER}
@@ -3193,34 +3352,64 @@ export default function MusicPage() {
                           <div className="mp-t">{t.title}</div>
                           <div className="mp-a">{t.artist || ''}</div>
                         </span>
-                        {canModify && (
-                          <span className="mp-item-acts">
-                            <button
-                              type="button"
-                              className="mp-act-btn edit"
-                              title="Sửa thông tin bài hát"
-                              aria-label={`Sửa ${t.title}`}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                openEditModal(t)
-                              }}
-                            >
-                              ✎
-                            </button>
-                            <button
-                              type="button"
-                              className="mp-act-btn del"
-                              title="Xoá khỏi danh sách"
-                              aria-label={`Xoá ${t.title}`}
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                deleteTrack(t)
-                              }}
-                            >
-                              ✕
-                            </button>
-                          </span>
-                        )}
+                        {canModify &&
+                          (sortMode && sortableGroup ? (
+                            <span className="mp-item-acts always">
+                              <button
+                                type="button"
+                                className="mp-act-btn move"
+                                title="Đưa lên trên"
+                                aria-label={`Đưa ${t.title} lên trên`}
+                                disabled={itemIdx === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  moveTrackByOffset(sortableGroup, t.id, -1)
+                                }}
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                className="mp-act-btn move"
+                                title="Đưa xuống dưới"
+                                aria-label={`Đưa ${t.title} xuống dưới`}
+                                disabled={itemIdx === items.length - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  moveTrackByOffset(sortableGroup, t.id, 1)
+                                }}
+                              >
+                                ↓
+                              </button>
+                            </span>
+                          ) : (
+                            <span className="mp-item-acts">
+                              <button
+                                type="button"
+                                className="mp-act-btn edit"
+                                title="Sửa thông tin bài hát"
+                                aria-label={`Sửa ${t.title}`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openEditModal(t)
+                                }}
+                              >
+                                ✎
+                              </button>
+                              <button
+                                type="button"
+                                className="mp-act-btn del"
+                                title="Xoá khỏi danh sách"
+                                aria-label={`Xoá ${t.title}`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  deleteTrack(t)
+                                }}
+                              >
+                                ✕
+                              </button>
+                            </span>
+                          ))}
                       </div>
                     )
                   })

@@ -43,6 +43,7 @@ export type MusicStoreName = 'tracks' | 'handles' | 'pads' | 'customTracks' | 't
 const DB_NAME = 'musicplay-thiep-cuoi'
 const DB_VERSION = 2
 const DELETED_IDS_KEY = 'musicplay-deleted-tracks'
+const TRACK_ORDER_KEY = 'musicplay-track-order'
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -101,6 +102,26 @@ export function saveDeletedTrackIds(ids: string[]): void {
   try {
     if (!ids.length) localStorage.removeItem(DELETED_IDS_KEY)
     else localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(new Set(ids))))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function loadTrackOrder(): string[] {
+  try {
+    const raw = localStorage.getItem(TRACK_ORDER_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function saveTrackOrder(ids: string[]): void {
+  try {
+    if (!ids.length) localStorage.removeItem(TRACK_ORDER_KEY)
+    else localStorage.setItem(TRACK_ORDER_KEY, JSON.stringify(Array.from(new Set(ids))))
   } catch {
     // ignore storage quota errors
   }

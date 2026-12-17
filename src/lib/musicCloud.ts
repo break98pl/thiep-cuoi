@@ -31,6 +31,7 @@ export interface CloudMusicSnapshot {
   tracks: CloudTrackRow[]
   pads: CloudPadRow[]
   deletedIds: string[]
+  trackOrder: string[]
 }
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024 // 50 MB (Supabase free tier default limit)
@@ -59,6 +60,7 @@ export async function fetchCloudMusicState(): Promise<CloudMusicSnapshot> {
       tracks: [],
       pads: [],
       deletedIds: [],
+      trackOrder: [],
     }
   }
 
@@ -69,7 +71,10 @@ export async function fetchCloudMusicState(): Promise<CloudMusicSnapshot> {
       .order('sort_order', { ascending: true })
       .order('created_at', { ascending: true }),
     client.from('music_pads').select('*'),
-    client.from('music_settings').select('value').eq('key', 'deleted_default_ids').maybeSingle(),
+    client
+      .from('music_settings')
+      .select('key, value')
+      .in('key', ['deleted_default_ids', 'track_order']),
   ])
 
   const firstErr = tracksRes.error || padsRes.error || settingsRes.error
@@ -86,12 +91,22 @@ export async function fetchCloudMusicState(): Promise<CloudMusicSnapshot> {
       tracks: [],
       pads: [],
       deletedIds: [],
+      trackOrder: [],
     }
   }
 
-  const rawDeleted = (settingsRes.data?.value as { ids?: unknown } | null)?.ids
+  const settingsRows = (settingsRes.data as { key: string; value?: { ids?: unknown } }[]) || []
+  const deletedRow = settingsRows.find((r) => r.key === 'deleted_default_ids')
+  const orderRow = settingsRows.find((r) => r.key === 'track_order')
+
+  const rawDeleted = deletedRow?.value?.ids
   const deletedIds = Array.isArray(rawDeleted)
     ? rawDeleted.filter((x): x is string => typeof x === 'string')
+    : []
+
+  const rawOrder = orderRow?.value?.ids
+  const trackOrder = Array.isArray(rawOrder)
+    ? rawOrder.filter((x): x is string => typeof x === 'string')
     : []
 
   return {
@@ -100,6 +115,7 @@ export async function fetchCloudMusicState(): Promise<CloudMusicSnapshot> {
     tracks: (tracksRes.data as CloudTrackRow[]) || [],
     pads: (padsRes.data as CloudPadRow[]) || [],
     deletedIds,
+    trackOrder,
   }
 }
 
@@ -203,11 +219,26 @@ export async function saveCloudDeletedIds(ids: string[]): Promise<void> {
   if (error) throw new Error(`Lỗi đồng bộ trạng thái xoá lên Cloud: ${error.message}`)
 }
 
+export async function saveCloudTrackOrder(ids: string[]): Promise<void> {
+  const client = createSupabaseClient()
+  if (!client) return
+  const unique = Array.from(new Set(ids))
+  const { error } = await client.from('music_settings').upsert(
+    {
+      key: 'track_order',
+      value: { ids: unique },
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'key' }
+  )
+  if (error) throw new Error(`Lỗi đồng bộ thứ tự bài hát lên Cloud: ${error.message}`)
+}
+
 export async function clearCloudOverridesAndDeleted(defaultIds: string[]): Promise<void> {
   const client = createSupabaseClient()
   if (!client) return
   if (defaultIds.length) {
     await client.from('music_tracks').delete().in('id', defaultIds)
   }
-  await saveCloudDeletedIds([])
+  await Promise.all([saveCloudDeletedIds([]), saveCloudTrackOrder([])])
 }
