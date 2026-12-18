@@ -29,7 +29,6 @@ import {
   WEDDING_LINES,
 } from '../lib/musicConfig'
 import {
-  clearCloudOverridesAndDeleted,
   type CloudPadMeta,
   type CloudPadRow,
   type CloudTrackRow,
@@ -1948,23 +1947,6 @@ export default function MusicPage() {
     toast('Đã xoá nhạc thêm tạm')
   }, [loadTrack, toast])
 
-  const restoreDefaults = useCallback(async () => {
-    Object.values(overrideBlobUrlsRef.current).forEach((u) => URL.revokeObjectURL(u))
-    setOverrideBlobUrls({})
-    setOverrideMap({})
-    setDeletedIds([])
-    saveDeletedTrackIds([])
-    setTrackOrder([])
-    saveTrackOrder([])
-    dbDo('trackOverrides', 'readwrite', (st) => st.clear()).catch(() => {})
-    if (cloudStatusRef.current === 'ready') {
-      const defIds = Array.from(defaultTrackIdsRef.current)
-      await clearCloudOverridesAndDeleted(defIds).catch(() => {})
-      setCloudTracks((prev) => prev.filter((r) => !defaultTrackIdsRef.current.has(r.id)))
-    }
-    toast('Đã khôi phục danh sách mặc định')
-  }, [toast])
-
   // ---------- Web party folder (/music/party/list.json -> reference party folder fallback) ----------
   const loadWebFolder = useCallback(
     async (manual: boolean) => {
@@ -3036,11 +3018,6 @@ export default function MusicPage() {
     []
   )
   const syncedPadCount = Object.keys(cloudPads).length
-  const hasDefaultChanges =
-    deletedIds.length > 0 ||
-    trackOrder.length > 0 ||
-    Object.keys(overrideMap).length > 0 ||
-    cloudTracks.some((r) => defaultTrackIds.has(r.id))
   const pendingLocalCount =
     customTrackRecs.filter((r) => !cloudTracks.some((c) => c.id === r.id)).length +
     Object.keys(overrideMap).filter((id) => !cloudTracks.some((c) => c.id === id)).length +
@@ -3728,16 +3705,6 @@ export default function MusicPage() {
               </button>
             )}
           </div>
-          {hasDefaultChanges && (
-            <button
-              type="button"
-              className="mp-restore-btn"
-              title="Khôi phục lại các bài hát mặc định đã xoá hoặc chỉnh sửa"
-              onClick={restoreDefaults}
-            >
-              ↺ Khôi phục danh sách mặc định
-            </button>
-          )}
           <p className="mp-hint">
             {cloudStatus === 'ready'
               ? 'Đang bật đồng bộ Cloud: thêm / sửa / xoá tự cập nhật trên mọi máy.'

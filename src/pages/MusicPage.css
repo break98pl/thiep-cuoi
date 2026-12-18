@@ -1168,23 +1168,6 @@ body.mp-lock {
   filter: none;
 }
 
-.mp-restore-btn {
-  width: 100%;
-  padding: 6px 10px;
-  border-radius: 10px;
-  font-size: 0.78em;
-  font-weight: 600;
-  color: var(--mp-gold);
-  background: rgba(231, 207, 155, 0.1);
-  border: 1px solid rgba(231, 207, 155, 0.28);
-  text-align: center;
-  transition: background 0.15s;
-}
-
-.mp-restore-btn:hover {
-  background: rgba(231, 207, 155, 0.2);
-}
-
 /* Modal Thêm / Sửa bài hát */
 .mp-modal-backdrop {
   position: fixed;
