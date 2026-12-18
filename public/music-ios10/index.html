@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Nhạc Đám Cưới (iOS 10) · Quang Trung &amp; Thu Hằng</title>
+  <style>
+    * {
+      -webkit-box-sizing: border-box;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: #0B1410;
+      color: #F6F1E6;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.4;
+      -webkit-text-size-adjust: 100%;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+      -webkit-appearance: none;
+    }
+
+    button {
+      cursor: pointer;
+      border: 0;
+      background: none;
+      outline: none;
+    }
+
+    .app-wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 12px 36px 12px;
+    }
+
+    /* Top bar */
+    .topbar {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      background: #12211A;
+      border: 1px solid rgba(246, 241, 230, 0.14);
+      border-radius: 12px;
+    }
+
+    .brand-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 17px;
+      font-weight: bold;
+      color: #E7CF9B;
+      margin: 0;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: rgba(246, 241, 230, 0.65);
+      margin-top: 2px;
+    }
+
+    .top-actions {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .pill-btn {
+      display: inline-block;
+      padding: 7px 12px;
+      margin: 3px 0 3px 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(246, 241, 230, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #F6F1E6;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .pill-btn.ok {
+      border-color: rgba(159, 211, 180, 0.55);
+      color: #9FD3B4;
+      background: rgba(159, 211, 180, 0.14);
+    }
+
+    .pill-btn.warn {
+      border-color: rgba(231, 207, 155, 0.55);
+      color: #E7CF9B;
+      background: rgba(231, 207, 155, 0.14);
+    }
+
+    /* Two-column layout on iPad/Desktop, stacked on iPhone */
+    .layout-row {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-flex-direction: column;
+      flex-direction: column;
+    }
+
+    .col-main {
+      width: 100%;
+    }
+
+    .col-side {
+      width: 100%;
+      margin-top: 12px;
+    }
+
+    @media (min-width: 768px) {
+      .layout-row {
+        -webkit-flex-direction: row;
+        flex-direction: row;
+        -webkit-align-items: flex-start;
+        align-items: flex-start;
+      }
+      .col-main {
+        -webkit-flex: 1 1 auto;
+        flex: 1 1 auto;
+        min-width: 0;
+        padding-right: 14px;
+      }
+      .col-side {
+        width: 340px;
+        -webkit-flex: 0 0 340px;
+        flex: 0 0 340px;
+        margin-top: 0;
+      }
+    }
+
+    .card {
+      background: #12211A;
+      border: 1px solid rgba(246, 241, 230, 0.14);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    /* Mobile section switch tabs */
+    .view-tabs {
+      display: -webkit-flex;
+      display: flex;
+      margin-bottom: 12px;
+      background: #12211A;
+      border: 1px solid rgba(246, 241, 230, 0.14);
+      border-radius: 10px;
+      padding: 4px;
+    }
+
+    .view-tab {
+      -webkit-flex: 1 1 0;
+      flex: 1 1 0;
+      text-align: center;
+      padding: 9px 6px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: rgba(246, 241, 230, 0.72);
+    }
+
+    .view-tab.active {
+      background: #2F6B4F;
+      color: #FFFFFF;
+    }
+
+    @media (min-width: 768px) {
+      .view-tabs {
+        display: none;
+      }
+    }
+
+    .hide-mobile {
+      display: none;
+    }
+
+    @media (min-width: 768px) {
+      .hide-mobile {
+        display: block;
+      }
+    }
+
+    /* Now Playing Card */
+    .np-top {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+    }
+
+    .disc-box {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      -webkit-flex: 0 0 72px;
+      flex: 0 0 72px;
+      margin-right: 14px;
+      border-radius: 50%;
+      background: #1a1a1a;
+      border: 2px solid #E7CF9B;
+      overflow: hidden;
+    }
+
+    .disc-box img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      border-radius: 50%;
+    }
+
+    .disc-box.spinning {
+      -webkit-animation: spin360 8s linear infinite;
+      animation: spin360 8s linear infinite;
+    }
+
+    .disc-hole {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 12px;
+      height: 12px;
+      margin: -6px 0 0 -6px;
+      border-radius: 50%;
+      background: #0B1410;
+      border: 2px solid #E7CF9B;
+    }
+
+    @-webkit-keyframes spin360 {
+      from { -webkit-transform: rotate(0deg); }
+      to { -webkit-transform: rotate(360deg); }
+    }
+    @keyframes spin360 {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .np-meta {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .np-status {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #9FD3B4;
+      margin-bottom: 3px;
+    }
+
+    .np-status.tap {
+      color: #E7CF9B;
+    }
+
+    .np-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 20px;
+      font-weight: bold;
+      color: #F6F1E6;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .np-artist {
+      font-size: 13px;
+      color: rgba(246, 241, 230, 0.72);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .np-dedication {
+      font-size: 12px;
+      font-style: italic;
+      color: #E7CF9B;
+      margin-top: 3px;
+    }
+
+    /* Progress bar */
+    .prog-wrap {
+      margin-top: 14px;
+    }
+
+    .prog-bar {
+      position: relative;
+      height: 12px;
+      padding: 3px 0;
+      cursor: pointer;
+    }
+
+    .prog-track {
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+
+    .prog-fill {
+      height: 100%;
+      width: 0%;
+      background: #9FD3B4;
+      border-radius: 3px;
+    }
+
+    .prog-times {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      font-size: 12px;
+      color: rgba(246, 241, 230, 0.68);
+      margin-top: 4px;
+    }
+
+    /* Controls */
+    .controls {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: center;
+      justify-content: center;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .ctl-btn {
+      width: 44px;
+      height: 44px;
+      margin: 4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(246, 241, 230, 0.18);
+      color: #F6F1E6;
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 42px;
+      text-align: center;
+      padding: 0;
+    }
+
+    .ctl-btn.big {
+      width: 56px;
+      height: 56px;
+      line-height: 54px;
+      font-size: 20px;
+      background: #F6F1E6;
+      color: #0B1410;
+      border-color: #F6F1E6;
+    }
+
+    .ctl-btn.on {
+      background: rgba(159, 211, 180, 0.28);
+      border-color: #9FD3B4;
+      color: #9FD3B4;
+    }
+
+    .ctl-btn:active {
+      opacity: 0.75;
+    }
+
+    /* Lyrics box */
+    .lyrics-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: rgba(0, 0, 0, 0.25);
+      border-left: 3px solid #9FD3B4;
+      border-radius: 6px;
+      max-height: 150px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .lyrics-line {
+      padding: 3px 0;
+      font-size: 14px;
+      color: rgba(246, 241, 230, 0.45);
+    }
+
+    .lyrics-line.cur {
+      color: #E7CF9B;
+      font-weight: bold;
+      font-size: 15px;
+    }
+
+    .lyrics-line.next {
+      color: rgba(246, 241, 230, 0.78);
+    }
+
+    /* Pads */
+    .pads-head {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: #E7CF9B;
+      margin: 4px 0;
+    }
+
+    .pads-tools {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-flex-wrap: wrap;
+      flex-wrap: wrap;
+    }
+
+    .chk-label {
+      display: -webkit-inline-flex;
+      display: inline-flex;
+      -webkit-align-items: center;
+      align-items: center;
+      font-size: 12px;
+      color: rgba(246, 241, 230, 0.8);
+      margin: 4px 8px 4px 0;
+      cursor: pointer;
+    }
+
+    .chk-label input {
+      width: 16px;
+      height: 16px;
+      margin: 0 6px 0 0;
+      -webkit-appearance: checkbox;
+      appearance: checkbox;
+    }
+
+    .stop-pad-btn {
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: #8E2C3C;
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 700;
+      margin: 4px 0;
+    }
+
+    .pad-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin: 10px 0 6px 0;
+    }
+
+    .pad-list {
+      margin: 0 -4px;
+      font-size: 0;
+    }
+
+    .pad-cell {
+      display: inline-block;
+      vertical-align: top;
+      width: 50%;
+      padding: 4px;
+      font-size: 13px;
+    }
+
+    @media (min-width: 540px) {
+      .pad-cell {
+        width: 33.3333%;
+      }
+    }
+
+    @media (min-width: 960px) {
+      .pad-cell {
+        width: 25%;
+      }
+    }
+
+    .pad-btn {
+      display: block;
+      width: 100%;
+      min-height: 62px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      text-align: left;
+      color: #FFFFFF;
+      border: 2px solid transparent;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .pad-btn.g0 { background: #7A2939; }
+    .pad-btn.g1 { background: #75561E; }
+    .pad-btn.g2 { background: #2D664B; }
+
+    .pad-btn.playing {
+      border-color: #FFFFFF;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+    }
+
+    .pad-top {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      opacity: 0.85;
+      margin-bottom: 4px;
+    }
+
+    .pad-name {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      line-height: 1.25;
+      word-wrap: break-word;
+    }
+
+    /* Playlist */
+    .search-box {
+      width: 100%;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(246, 241, 230, 0.22);
+      background: rgba(0, 0, 0, 0.28);
+      color: #F6F1E6;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .pl-scroll {
+      max-height: 540px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .pl-group-head {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      -webkit-justify-content: space-between;
+      justify-content: space-between;
+      padding: 8px 4px 5px 4px;
+      margin-top: 6px;
+      border-bottom: 1px solid rgba(246, 241, 230, 0.12);
+      font-size: 12px;
+      font-weight: 700;
+      color: #E7CF9B;
+    }
+
+    .pl-group-btn {
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #9FD3B4;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .pl-item {
+      display: -webkit-flex;
+      display: flex;
+      -webkit-align-items: center;
+      align-items: center;
+      width: 100%;
+      padding: 9px 8px;
+      margin-top: 4px;
+      border-radius: 8px;
+      text-align: left;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid transparent;
+    }
+
+    .pl-item.cur {
+      background: rgba(159, 211, 180, 0.16);
+      border-color: rgba(159, 211, 180, 0.5);
+    }
+
+    .pl-num {
+      width: 24px;
+      -webkit-flex: 0 0 24px;
+      flex: 0 0 24px;
+      font-size: 12px;
+      font-weight: 700;
+      color: rgba(246, 241, 230, 0.55);
+      text-align: center;
+      margin-right: 8px;
+    }
+
+    .pl-item.cur .pl-num {
+      color: #9FD3B4;
+    }
+
+    .pl-info {
+      -webkit-flex: 1 1 auto;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .pl-t {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #F6F1E6;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .pl-item.cur .pl-t {
+      color: #9FD3B4;
+    }
+
+    .pl-a {
+      font-size: 11.5px;
+      color: rgba(246, 241, 230, 0.62);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .empty-note {
+      padding: 12px 6px;
+      font-size: 12px;
+      color: rgba(246, 241, 230, 0.55);
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      -webkit-transform: translateX(-50%);
+      transform: translateX(-50%);
+      max-width: 90%;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.88);
+      border: 1px solid rgba(231, 207, 155, 0.45);
+      color: #F6F1E6;
+      font-size: 12.5px;
+      font-weight: 600;
+      z-index: 99;
+      display: none;
+      text-align: center;
+    }
+
+    .toast.show {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <header class="topbar">
+      <div>
+        <h1 class="brand-title">Quang Trung &amp; Thu Hằng · Nhạc Đám Cưới</h1>
+        <div class="brand-sub">Phiên bản nhẹ tương thích iOS 10 · 19.12.2026</div>
+      </div>
+      <div class="top-actions">
+        <button type="button" id="btnReload" class="pill-btn warn">☁️ Đang kết nối...</button>
+        <a href="/" class="pill-btn">← Thiệp cưới</a>
+      </div>
+    </header>
+
+    <div class="layout-row">
+      <div class="col-main">
+        <!-- Main Player -->
+        <section class="card" aria-label="Trình phát nhạc">
+          <div class="np-top">
+            <div class="disc-box" id="discBox">
+              <img id="coverImg" src="/og-image.jpg" alt="" />
+              <div class="disc-hole"></div>
+            </div>
+            <div class="np-meta">
+              <div class="np-status" id="npStatus">Sẵn sàng phát</div>
+              <div class="np-title" id="npTitle">Marry You</div>
+              <div class="np-artist" id="npArtist">Bruno Mars</div>
+              <div class="np-dedication" id="npDedication"></div>
+            </div>
+          </div>
+
+          <div class="prog-wrap">
+            <div class="prog-bar" id="progBar">
+              <div class="prog-track">
+                <div class="prog-fill" id="progFill"></div>
+              </div>
+            </div>
+            <div class="prog-times">
+              <span id="timeCur">0:00</span>
+              <span id="timeDur">0:00</span>
+            </div>
+          </div>
+
+          <div class="controls">
+            <button type="button" class="ctl-btn" id="btnPrev" title="Bài trước">⏮</button>
+            <button type="button" class="ctl-btn big" id="btnPlay" title="Phát / Dừng">▶</button>
+            <button type="button" class="ctl-btn" id="btnNext" title="Bài tiếp">⏭</button>
+            <button type="button" class="ctl-btn" id="btnShuffle" title="Ngẫu nhiên">🔀</button>
+            <button type="button" class="ctl-btn" id="btnRepeat" title="Lặp lại 1 bài">🔁</button>
+            <button type="button" class="ctl-btn on" id="btnLyrics" title="Hiện/ẩn lời">Lời</button>
+          </div>
+
+          <div class="lyrics-box" id="lyricsBox" style="display:none;"></div>
+        </section>
+
+        <!-- Mobile switcher -->
+        <div class="view-tabs">
+          <button type="button" class="view-tab active" id="tabPads">🎛️ Pad nghi lễ</button>
+          <button type="button" class="view-tab" id="tabList">🎵 Danh sách nhạc</button>
+        </div>
+
+        <!-- Ceremony Pads -->
+        <section class="card" id="padsPanel" aria-label="Pad nhạc nghi lễ">
+          <div class="pads-head">
+            <div class="section-title">🎛️ Pad nghi lễ</div>
+            <div class="pads-tools">
+              <label class="chk-label">
+                <input type="checkbox" id="chkAutoPause" checked="checked" />
+                Tự tạm dừng nhạc nền
+              </label>
+              <button type="button" class="stop-pad-btn" id="btnStopPad">■ Dừng pad</button>
+            </div>
+          </div>
+          <div id="padsContainer"></div>
+        </section>
+      </div>
+
+      <!-- Playlist -->
+      <aside class="col-side hide-mobile" id="listPanel" aria-label="Danh sách nhạc">
+        <div class="card">
+          <div class="pads-head" style="margin-bottom:8px;">
+            <div class="section-title">🎵 Danh sách nhạc</div>
+            <span id="trackCountLabel" style="font-size:12px;color:rgba(246,241,230,0.68);"></span>
+          </div>
+          <input type="search" id="searchInput" class="search-box" placeholder="Tìm bài hát..." />
+          <div class="pl-scroll" id="playlistContainer"></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div class="toast" id="toastBox"></div>
+
+  <!-- Reuse single native audio elements so iOS 10 allows continuous playback -->
+  <audio id="mainAudio" preload="metadata" playsinline="true" webkit-playsinline="true"></audio>
+  <audio id="padAudio" preload="none" playsinline="true" webkit-playsinline="true"></audio>
+
+  <script type="text/javascript">
+    (function () {
+      'use strict';
+
+      var SUPABASE_URL = '__VITE_SUPABASE_URL__';
+      var SUPABASE_KEY = '__VITE_SUPABASE_ANON_KEY__';
+      var HERO_COVER = '/og-image.jpg';
+      var MARRY_YOU_SRC = '/src/assets/audio/121bda4b-5ed1-4dcb-bfc5-e84b35063796.mp3';
+
+      var REF_AUDIO_ORIGIN = 'https://huuvinhyenthi.io.vn';
+      var REF_PARTY_DIR = REF_AUDIO_ORIGIN + '/musicplay/party/';
+      var REF_PAD_DIR = REF_AUDIO_ORIGIN + '/assets/audio/pads/';
+      var REPO_PARTY_API = 'https://api.github.com/repos/break98pl/thiep-cuoi/contents/public/music/party';
+
+      var WEDDING_LINES = [
+        'Hạnh phúc là khi được nắm tay nhau đi hết cuộc đời',
+        'Quang Trung & Thu Hằng · Về chung một nhà',
+        'Cảm ơn mọi người đã đến chung vui cùng chúng mình',
+        'Trăm năm tình viên mãn, bạc đầu nghĩa phu thê'
+      ];
+
+      var BUILTIN_TRACKS = [
+        {
+          id: 'marry-you',
+          title: 'Marry You',
+          artist: 'Bruno Mars',
+          dedication: 'Dành riêng cho ngày chung đôi Quang Trung & Thu Hằng',
+          src: MARRY_YOU_SRC,
+          cover: HERO_COVER,
+          lines: WEDDING_LINES,
+          group: 'main'
+        },
+        {
+          id: 'le-duong',
+          title: 'Lễ Đường',
+          artist: 'Kai Đinh',
+          src: REF_AUDIO_ORIGIN + '/assets/audio/music-vi.mp3',
+          cover: HERO_COVER,
+          group: 'main'
+        },
+        {
+          id: 'thousand-years',
+          title: 'A Thousand Years',
+          artist: 'Christina Perri',
+          src: REF_AUDIO_ORIGIN + '/assets/audio/music-en.mp3',
+          cover: HERO_COVER,
+          group: 'main'
+        },
+        {
+          id: 'stand-by-me',
+          title: 'Stand by Me',
+          artist: 'SHINee',
+          src: REF_AUDIO_ORIGIN + '/assets/audio/music-ko.mp3',
+          cover: HERO_COVER,
+          group: 'main'
+        },
+        {
+          id: 'co-chut-ngot-ngao',
+          title: 'Có Chút Ngọt Ngào',
+          artist: 'Uông Tô Lang, BY2',
+          src: REF_AUDIO_ORIGIN + '/assets/audio/music-zh.mp3',
+          cover: HERO_COVER,
+          group: 'main'
+        }
+      ];
+
+      var REF_PARTY_FALLBACK_FILES = [
+        '01 - A Thousand Years - Christina Perri.mp3',
+        '02 - Beautiful In White - Shane Filan.mp3',
+        '03 - Can You Feel The Love Tonight - Elton John.mp3',
+        '04 - Endless Love.mp3',
+        '05 - Everyday I Love You - Boyzone.mp3',
+        '06 - Love To Be Loved By You - Marc Terenzi.mp3',
+        '07 - My Heart Will Go On - Celine Dion.mp3',
+        '08 - My Love - Westlife.mp3',
+        '09 - Only Love.mp3',
+        '10 - Sugar - Maroon 5.mp3',
+        '11 - Until You - Shayne Ward.mp3',
+        '12 - We Found Love.mp3',
+        '13 - Chăm Em Một Đời - Đức Phúc, Kai Đinh, Kewtiie.mp3',
+        '20 - Một Đời Thương Em Một Đời Yêu Em (playlist).mp3',
+        '21 - Top 5 Bài Hát Happy Wedding (playlist).mp3',
+        '22 - Nhạc Đám Cưới Nhẹ Nhàng (playlist).mp3',
+        '23 - Nhạc Tiếng Anh Đám Cưới (playlist).mp3',
+        '24 - Wedding Songs Part 1 (playlist).mp3',
+        '25 - Wedding Songs Part 2 (playlist).mp3',
+        '26 - Nhạc Cưới Tiếng Anh Hay Nhất 2024 (playlist).mp3',
+        '27 - Top 20 Ca Khúc Đám Cưới (playlist).mp3',
+        '28 - Top 10 Ca Khúc Tiếng Anh Đám Cưới (playlist).mp3'
+      ];
+
+      var PAD_TABS = [
+        {
+          name: 'Nghi lễ',
+          color: '#E8A0AC',
+          pads: [
+            { name: 'Ổn định', slug: '01-on-dinh', loop: true },
+            { name: 'MC chào bắt đầu', slug: '02-mc-chao-bat-dau' },
+            { name: 'Cô dâu chú rể lên sân khấu', slug: '03-cdcr-len-san-khau' },
+            { name: 'Chú rể xuống đón cô dâu', slug: '04-cr-xuong-don-cd' },
+            { name: 'Đón hai họ, ba mẹ', slug: '05-don-hai-ho-ba-me' },
+            { name: 'Phát biểu, đọc lời thề', slug: '06-phat-bieu-vows' },
+            { name: 'Cắt bánh, rót rượu (ngắn)', slug: '07-cat-banh-rot-ruou-ngan' },
+            { name: 'Cắt bánh, rót rượu (dài)', slug: '08-cat-banh-rot-ruou-dai' },
+            { name: 'Dâng rượu', slug: '09-dang-ruou' },
+            { name: 'Giao bôi, kết lễ', slug: '10-giao-boi-ket-le' },
+            { name: 'Rước cha mẹ', slug: '11-ruoc-cha-me' },
+            { name: 'Nhạc chào cưới', slug: '12-nhac-chao-cuoi' }
+          ]
+        },
+        {
+          name: 'Cắt bánh',
+          color: '#E3C27A',
+          pads: [
+            { name: 'Die With A Smile', slug: '13-cat-banh-die-with-a-smile' },
+            { name: 'Lễ Đường', slug: '14-cat-banh-le-duong' },
+            { name: 'Young And Beautiful', slug: '15-cat-banh-young-and-beautiful' },
+            { name: 'Golden Hour', slug: '16-cat-banh-golden-hour' }
+          ]
+        },
+        {
+          name: 'Đoạn lễ',
+          color: '#9FD3B4',
+          pads: [
+            { name: 'Đoạn lễ 1', slug: '17-doan-le-1' },
+            { name: 'Đoạn lễ 2', slug: '18-doan-le-2' },
+            { name: 'Đoạn lễ 3', slug: '19-doan-le-3' },
+            { name: 'Đoạn lễ 4', slug: '20-doan-le-4' },
+            { name: 'Đoạn lễ 5', slug: '21-doan-le-5' },
+            { name: 'Đoạn lễ 6', slug: '22-doan-le-6' }
+          ]
+        }
+      ];
+
+      // DOM elements
+      var mainAudio = document.getElementById('mainAudio');
+      var padAudio = document.getElementById('padAudio');
+      var btnReload = document.getElementById('btnReload');
+      var discBox = document.getElementById('discBox');
+      var coverImg = document.getElementById('coverImg');
+      var npStatus = document.getElementById('npStatus');
+      var npTitle = document.getElementById('npTitle');
+      var npArtist = document.getElementById('npArtist');
+      var npDedication = document.getElementById('npDedication');
+      var progBar = document.getElementById('progBar');
+      var progFill = document.getElementById('progFill');
+      var timeCur = document.getElementById('timeCur');
+      var timeDur = document.getElementById('timeDur');
+      var btnPrev = document.getElementById('btnPrev');
+      var btnPlay = document.getElementById('btnPlay');
+      var btnNext = document.getElementById('btnNext');
+      var btnShuffle = document.getElementById('btnShuffle');
+      var btnRepeat = document.getElementById('btnRepeat');
+      var btnLyrics = document.getElementById('btnLyrics');
+      var lyricsBox = document.getElementById('lyricsBox');
+      var chkAutoPause = document.getElementById('chkAutoPause');
+      var btnStopPad = document.getElementById('btnStopPad');
+      var padsContainer = document.getElementById('padsContainer');
+      var playlistContainer = document.getElementById('playlistContainer');
+      var searchInput = document.getElementById('searchInput');
+      var trackCountLabel = document.getElementById('trackCountLabel');
+      var tabPads = document.getElementById('tabPads');
+      var tabList = document.getElementById('tabList');
+      var padsPanel = document.getElementById('padsPanel');
+      var listPanel = document.getElementById('listPanel');
+      var toastBox = document.getElementById('toastBox');
+
+      // State
+      var state = {
+        tracks: [],
+        groups: { main: [], web: [], temp: [] },
+        webBaseTracks: [],
+        cloudTracks: [],
+        cloudPads: {},
+        cloudPadMeta: {},
+        deletedIds: [],
+        trackOrder: [],
+        activeTrackId: 'marry-you',
+        idx: 0,
+        isPlaying: false,
+        started: false,
+        shuffle: false,
+        repeatOne: false,
+        showLyrics: true,
+        pausedByPad: false,
+        activePadId: null,
+        lyLines: null,
+        lyCurIdx: -1,
+        search: '',
+        toastTimer: null
+      };
+
+      // Helpers (strict ES5)
+      function lsGet(k) {
+        try {
+          return window.localStorage ? window.localStorage.getItem(k) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function getSupabaseCfg() {
+        var url = SUPABASE_URL;
+        var key = SUPABASE_KEY;
+        if (!url || url.indexOf('__VITE_') === 0) url = lsGet('wedding_supabase_url') || '';
+        if (!key || key.indexOf('__VITE_') === 0) key = lsGet('wedding_supabase_anon_key') || '';
+        return { url: url.replace(/\/+$/, ''), key: key };
+      }
+
+      function showToast(msg) {
+        toastBox.textContent = msg;
+        toastBox.className = 'toast show';
+        if (state.toastTimer) window.clearTimeout(state.toastTimer);
+        state.toastTimer = window.setTimeout(function () {
+          toastBox.className = 'toast';
+        }, 2600);
+      }
+
+      function pad2(n) {
+        return n < 10 ? '0' + n : String(n);
+      }
+
+      function fmtTime(s) {
+        if (typeof s !== 'number' || !isFinite(s) || s < 0) return '0:00';
+        var sec = Math.floor(s);
+        var m = Math.floor(sec / 60);
+        var r = sec % 60;
+        return m + ':' + pad2(r);
+      }
+
+      function parseName(file) {
+        var clean = String(file || '')
+          .replace(/^.*\//, '')
+          .replace(/\.[^.]+$/, '')
+          .replace(/_/g, ' ')
+          .replace(/^\s*\d{1,3}\s*[-.)]\s*/, '')
+          .replace(/^\s+|\s+$/g, '');
+        var parts = clean.split(/\s+-\s+/);
+        return {
+          title: parts[0] || clean,
+          artist: parts.length > 1 ? parts.slice(1).join(' - ') : ''
+        };
+      }
+
+      function parseLrc(text) {
+        if (!text) return null;
+        var rows = String(text).split(/\r?\n/);
+        var out = [];
+        var i, j, row, re, times, end, m, txt;
+        for (i = 0; i < rows.length; i++) {
+          row = rows[i].replace(/^\s+|\s+$/g, '');
+          if (!row) continue;
+          re = /\[(\d+):(\d+(?:[.,]\d+)?)\]/g;
+          times = [];
+          end = 0;
+          while ((m = re.exec(row)) && m.index === end) {
+            times.push(Number(m[1]) * 60 + parseFloat(m[2].replace(',', '.')));
+            end = re.lastIndex;
+          }
+          txt = row.slice(end).replace(/^\s+|\s+$/g, '');
+          for (j = 0; j < times.length; j++) {
+            out.push({ t: times[j], text: txt });
+          }
+        }
+        out.sort(function (a, b) { return a.t - b.t; });
+        return out.length ? out : null;
+      }
+
+      function encodeFilePath(urlPrefix, name) {
+        return urlPrefix + encodeURIComponent(name);
+      }
+
+      function isAudioFile(name) {
+        return /\.(mp3|m4a|aac|wav|ogg|oga|opus|flac|webm)$/i.test(name);
+      }
+
+      function ajaxJson(url, headers, cb) {
+        try {
+          var xhr = new XMLHttpRequest();
+          xhr.open('GET', url, true);
+          if (headers) {
+            for (var k in headers) {
+              if (Object.prototype.hasOwnProperty.call(headers, k)) {
+                xhr.setRequestHeader(k, headers[k]);
+              }
+            }
+          }
+          xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4) return;
+            if (xhr.status >= 200 && xhr.status < 300) {
+              try {
+                cb(null, JSON.parse(xhr.responseText));
+              } catch (e) {
+                cb(e, null);
+              }
+            } else {
+              cb(new Error('HTTP ' + xhr.status), null);
+            }
+          };
+          xhr.onerror = function () {
+            cb(new Error('Network error'), null);
+          };
+          xhr.send();
+        } catch (err) {
+          cb(err, null);
+        }
+      }
+
+      // Build fallback party tracks immediately
+      function initWebFallback() {
+        var list = [];
+        var i, f, parsed;
+        for (i = 0; i < REF_PARTY_FALLBACK_FILES.length; i++) {
+          f = REF_PARTY_FALLBACK_FILES[i];
+          parsed = parseName(f);
+          list.push({
+            id: 'ref-party-' + f,
+            title: parsed.title,
+            artist: parsed.artist,
+            src: encodeFilePath(REF_PARTY_DIR, f),
+            cover: HERO_COVER,
+            group: 'web'
+          });
+        }
+        state.webBaseTracks = list;
+      }
+
+      function rebuildTrackGroups() {
+        var deletedMap = {};
+        var i, id;
+        for (i = 0; i < state.deletedIds.length; i++) {
+          deletedMap[state.deletedIds[i]] = true;
+        }
+
+        var cloudMap = {};
+        for (i = 0; i < state.cloudTracks.length; i++) {
+          cloudMap[state.cloudTracks[i].id] = state.cloudTracks[i];
+        }
+
+        var defaultIds = {};
+        var main = [];
+        var web = [];
+        var temp = [];
+
+        function applyBase(t) {
+          defaultIds[t.id] = true;
+          if (deletedMap[t.id]) return;
+          var c = cloudMap[t.id];
+          if (c) {
+            var grp = c.group_key === 'web' ? 'web' : 'main';
+            var merged = {
+              id: t.id,
+              title: c.title || t.title,
+              artist: c.artist !== undefined && c.artist !== null ? c.artist : t.artist,
+              dedication: c.dedication || '',
+              lrc: c.lrc !== null && c.lrc !== undefined ? c.lrc : t.lrc,
+              lines: t.lines,
+              src: c.audio_url || t.src,
+              cover: t.cover || HERO_COVER,
+              group: grp
+            };
+            if (grp === 'main') main.push(merged);
+            else web.push(merged);
+          } else {
+            if (t.group === 'main') main.push(t);
+            else web.push(t);
+          }
+        }
+
+        for (i = 0; i < BUILTIN_TRACKS.length; i++) applyBase(BUILTIN_TRACKS[i]);
+        for (i = 0; i < state.webBaseTracks.length; i++) applyBase(state.webBaseTracks[i]);
+
+        for (i = 0; i < state.cloudTracks.length; i++) {
+          var row = state.cloudTracks[i];
+          if (defaultIds[row.id]) continue;
+          var item = {
+            id: row.id,
+            title: row.title || 'Không tên',
+            artist: row.artist || '',
+            dedication: row.dedication || '',
+            lrc: row.lrc || '',
+            src: row.audio_url,
+            cover: HERO_COVER,
+            group: row.group_key || 'main'
+          };
+          if (item.group === 'web') web.push(item);
+          else if (item.group === 'temp') temp.push(item);
+          else main.push(item);
+        }
+
+        if (state.trackOrder.length) {
+          var orderIdx = {};
+          for (i = 0; i < state.trackOrder.length; i++) {
+            orderIdx[state.trackOrder[i]] = i;
+          }
+          var sortFn = function (a, b) {
+            var ia = Object.prototype.hasOwnProperty.call(orderIdx, a.id) ? orderIdx[a.id] : 999999;
+            var ib = Object.prototype.hasOwnProperty.call(orderIdx, b.id) ? orderIdx[b.id] : 999999;
+            return ia - ib;
+          };
+          main.sort(sortFn);
+          web.sort(sortFn);
+          temp.sort(sortFn);
+        }
+
+        state.groups = { main: main, web: web, temp: temp };
+        state.tracks = main.concat(web).concat(temp);
+
+        var foundIdx = 0;
+        for (i = 0; i < state.tracks.length; i++) {
+          if (state.tracks[i].id === state.activeTrackId) {
+            foundIdx = i;
+            break;
+          }
+        }
+        state.idx = state.tracks.length ? foundIdx : 0;
+        if (state.tracks[state.idx]) {
+          state.activeTrackId = state.tracks[state.idx].id;
+        }
+      }
+
+      function fetchCloudData() {
+        var cfg = getSupabaseCfg();
+        if (!cfg.url || !cfg.key) {
+          btnReload.className = 'pill-btn warn';
+          btnReload.textContent = '☁️ Chưa cấu hình';
+          return;
+        }
+
+        btnReload.className = 'pill-btn warn';
+        btnReload.textContent = '☁️ Đang đồng bộ...';
+
+        var headers = {
+          apikey: cfg.key,
+          Authorization: 'Bearer ' + cfg.key
+        };
+
+        var done = 0;
+        var hasErr = false;
+        var tracksData = null;
+        var padsData = null;
+        var settingsData = null;
+
+        function onPartDone() {
+          done += 1;
+          if (done < 3) return;
+          if (hasErr) {
+            btnReload.className = 'pill-btn warn';
+            btnReload.textContent = '☁️ Thử lại';
+            showToast('Không đồng bộ được Cloud, đang dùng danh sách mặc định');
+            return;
+          }
+
+          state.cloudTracks = tracksData || [];
+
+          var padMap = {};
+          var i;
+          if (padsData) {
+            for (i = 0; i < padsData.length; i++) {
+              padMap[padsData[i].pad_id] = padsData[i];
+            }
+          }
+          state.cloudPads = padMap;
+
+          state.deletedIds = [];
+          state.trackOrder = [];
+          state.cloudPadMeta = {};
+          if (settingsData) {
+            for (i = 0; i < settingsData.length; i++) {
+              var s = settingsData[i];
+              if (s.key === 'deleted_default_ids' && s.value && s.value.ids) {
+                state.deletedIds = s.value.ids;
+              } else if (s.key === 'track_order' && s.value && s.value.ids) {
+                state.trackOrder = s.value.ids;
+              } else if (s.key === 'pad_meta' && s.value) {
+                state.cloudPadMeta = s.value;
+              }
+            }
+          }
+
+          rebuildTrackGroups();
+          renderPlaylist();
+          renderPads();
+          updateNowPlayingMeta(false);
+
+          btnReload.className = 'pill-btn ok';
+          btnReload.textContent = '☁️ Cloud (' + state.tracks.length + ')';
+        }
+
+        ajaxJson(
+          cfg.url + '/rest/v1/music_tracks?select=*&order=sort_order.asc,created_at.asc',
+          headers,
+          function (err, data) {
+            if (err) hasErr = true;
+            else tracksData = data;
+            onPartDone();
+          }
+        );
+
+        ajaxJson(
+          cfg.url + '/rest/v1/music_pads?select=*',
+          headers,
+          function (err, data) {
+            if (err) hasErr = true;
+            else padsData = data;
+            onPartDone();
+          }
+        );
+
+        ajaxJson(
+          cfg.url + '/rest/v1/music_settings?select=key,value&key=in.(deleted_default_ids,track_order,pad_meta)',
+          headers,
+          function (err, data) {
+            if (err) hasErr = true;
+            else settingsData = data;
+            onPartDone();
+          }
+        );
+      }
+
+      function fetchPartyFolder() {
+        ajaxJson(REPO_PARTY_API, null, function (err, entries) {
+          if (err || !entries || !entries.length) return;
+          var list = [];
+          var i, e, parsed;
+          for (i = 0; i < entries.length; i++) {
+            e = entries[i];
+            if (e && e.type === 'file' && isAudioFile(e.name)) {
+              parsed = parseName(e.name);
+              list.push({
+                id: 'repo-party-' + e.name,
+                title: parsed.title,
+                artist: parsed.artist,
+                src: encodeFilePath(REF_PARTY_DIR, e.name),
+                cover: HERO_COVER,
+                group: 'web'
+              });
+            }
+          }
+          if (list.length) {
+            state.webBaseTracks = list;
+            rebuildTrackGroups();
+            renderPlaylist();
+          }
+        });
+      }
+
+      // Render lyrics
+      function loadLyricsForTrack(t) {
+        state.lyLines = null;
+        state.lyCurIdx = -1;
+        if (t && t.lrc) {
+          state.lyLines = parseLrc(t.lrc);
+        } else if (t && t.lines && t.lines.length) {
+          var arr = [];
+          for (var i = 0; i < t.lines.length; i++) {
+            arr.push({ t: i * 10, text: t.lines[i] });
+          }
+          state.lyLines = arr;
+        }
+        renderLyrics();
+      }
+
+      function renderLyrics() {
+        if (!state.showLyrics || !state.lyLines || !state.lyLines.length) {
+          lyricsBox.style.display = 'none';
+          lyricsBox.innerHTML = '';
+          return;
+        }
+        lyricsBox.style.display = 'block';
+        var html = '';
+        for (var i = 0; i < state.lyLines.length; i++) {
+          var cls = 'lyrics-line';
+          if (i === state.lyCurIdx) cls += ' cur';
+          else if (i === state.lyCurIdx + 1) cls += ' next';
+          var txt = state.lyLines[i].text || '♪ ♪ ♪';
+          html += '<div class="' + cls + '" data-li="' + i + '">' + escapeHtml(txt) + '</div>';
+        }
+        lyricsBox.innerHTML = html;
+      }
+
+      function syncLyricsTime() {
+        if (!state.showLyrics || !state.lyLines || !state.lyLines.length) return;
+        var now = mainAudio.currentTime || 0;
+        var i;
+        for (i = state.lyLines.length - 1; i >= 0; i--) {
+          if (state.lyLines[i].t <= now + 0.25) break;
+        }
+        if (i !== state.lyCurIdx) {
+          state.lyCurIdx = i;
+          var children = lyricsBox.children;
+          for (var j = 0; j < children.length; j++) {
+            var cls = 'lyrics-line';
+            if (j === i) cls += ' cur';
+            else if (j === i + 1) cls += ' next';
+            children[j].className = cls;
+          }
+          if (i >= 0 && children[i]) {
+            var top = children[i].offsetTop - 40;
+            if (top < 0) top = 0;
+            lyricsBox.scrollTop = top;
+          }
+        }
+      }
+
+      function escapeHtml(s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function updateNowPlayingMeta(resetSrc) {
+        var t = state.tracks[state.idx];
+        if (!t) return;
+        state.activeTrackId = t.id;
+        npTitle.textContent = t.title || 'Không tên';
+        npArtist.textContent = t.artist || 'Nhạc cưới';
+        npDedication.textContent = t.dedication || '';
+        coverImg.src = t.cover || HERO_COVER;
+        loadLyricsForTrack(t);
+
+        if (resetSrc) {
+          mainAudio.src = t.src;
+          mainAudio.load();
+          progFill.style.width = '0%';
+          timeCur.textContent = '0:00';
+          timeDur.textContent = '0:00';
+        }
+      }
+
+      function updatePlayUI() {
+        var playing = !mainAudio.paused;
+        state.isPlaying = playing;
+        btnPlay.textContent = playing ? '⏸' : '▶';
+        discBox.className = playing ? 'disc-box spinning' : 'disc-box';
+        if (state.pausedByPad) {
+          npStatus.className = 'np-status tap';
+          npStatus.textContent = 'Tạm dừng · Đang phát pad';
+        } else if (playing) {
+          npStatus.className = 'np-status';
+          npStatus.textContent = 'Đang phát';
+        } else {
+          npStatus.className = 'np-status';
+          npStatus.textContent = state.started ? 'Đã tạm dừng' : 'Bấm ▶ để phát nhạc';
+        }
+      }
+
+      function playCurrentAudio() {
+        state.started = true;
+        state.pausedByPad = false;
+        try {
+          var p = mainAudio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(
+              function () {
+                updatePlayUI();
+                renderPlaylist();
+              },
+              function () {
+                npStatus.className = 'np-status tap';
+                npStatus.textContent = 'Chạm nút ▶ để phát';
+                updatePlayUI();
+              }
+            );
+          } else {
+            updatePlayUI();
+            renderPlaylist();
+          }
+        } catch (e) {
+          showToast('Không phát được bài hát này');
+        }
+      }
+
+      function loadTrack(newIdx, autoplay) {
+        if (!state.tracks.length) return;
+        var len = state.tracks.length;
+        var wrapped = ((newIdx % len) + len) % len;
+        state.idx = wrapped;
+        updateNowPlayingMeta(true);
+        renderPlaylist();
+        if (autoplay) {
+          playCurrentAudio();
+        } else {
+          updatePlayUI();
+        }
+      }
+
+      function nextTrack(autoplay) {
+        if (!state.tracks.length) return;
+        if (state.shuffle && state.tracks.length > 1) {
+          var r = state.idx;
+          while (r === state.idx) {
+            r = Math.floor(Math.random() * state.tracks.length);
+          }
+          loadTrack(r, autoplay);
+        } else {
+          loadTrack(state.idx + 1, autoplay);
+        }
+      }
+
+      function prevTrack() {
+        if (mainAudio.currentTime > 3) {
+          mainAudio.currentTime = 0;
+          return;
+        }
+        loadTrack(state.idx - 1, !mainAudio.paused || state.started);
+      }
+
+      // Pads logic (single padAudio element -> iOS 10 safe)
+      function stopPad(shouldResumeMain) {
+        state.activePadId = null;
+        try {
+          padAudio.pause();
+          padAudio.removeAttribute('src');
+          padAudio.load();
+        } catch (e) {
+          // ignore
+        }
+        renderPads();
+
+        if (shouldResumeMain && state.pausedByPad) {
+          state.pausedByPad = false;
+          playCurrentAudio();
+        } else {
+          updatePlayUI();
+        }
+      }
+
+      function triggerPad(tabIdx, padIdx) {
+        var tab = PAD_TABS[tabIdx];
+        var def = tab && tab.pads[padIdx];
+        if (!def) return;
+        var id = tabIdx + '-' + padIdx;
+
+        // Toggle off if tapping the active pad
+        if (state.activePadId === id) {
+          stopPad(true);
+          return;
+        }
+
+        // Auto-pause background music if requested and playing
+        if (chkAutoPause.checked && !mainAudio.paused) {
+          state.pausedByPad = true;
+          mainAudio.pause();
+        }
+
+        var cloudRow = state.cloudPads[id];
+        var meta = state.cloudPadMeta[id];
+        var isLoop = meta && meta.loop !== undefined ? Boolean(meta.loop) : Boolean(def.loop);
+        var url = (cloudRow && cloudRow.audio_url) ? cloudRow.audio_url : (REF_PAD_DIR + def.slug + '.m4a');
+
+        state.activePadId = id;
+        renderPads();
+        updatePlayUI();
+
+        try {
+          padAudio.pause();
+          padAudio.loop = isLoop;
+          padAudio.src = url;
+          padAudio.load();
+          var p = padAudio.play();
+          if (p && typeof p.then === 'function') {
+            p.then(
+              function () {},
+              function () {
+                showToast('Không phát được pad: ' + (cloudRow && cloudRow.name ? cloudRow.name : def.name));
+                stopPad(true);
+              }
+            );
+          }
+        } catch (err) {
+          showToast('Lỗi phát pad');
+          stopPad(true);
+        }
+      }
+
+      function renderPads() {
+        var html = '';
+        var tIdx, pIdx, tab, def, id, cloudRow, meta, name, isLoop, isActive;
+        for (tIdx = 0; tIdx < PAD_TABS.length; tIdx++) {
+          tab = PAD_TABS[tIdx];
+          html += '<div class="pad-group-title" style="color:' + tab.color + ';">● ' + escapeHtml(tab.name) + '</div>';
+          html += '<div class="pad-list">';
+          for (pIdx = 0; pIdx < tab.pads.length; pIdx++) {
+            def = tab.pads[pIdx];
+            id = tIdx + '-' + pIdx;
+            cloudRow = state.cloudPads[id];
+            meta = state.cloudPadMeta[id];
+            name = (cloudRow && cloudRow.name) ? cloudRow.name : def.name;
+            isLoop = meta && meta.loop !== undefined ? Boolean(meta.loop) : Boolean(def.loop);
+            isActive = state.activePadId === id;
+            html +=
+              '<div class="pad-cell">' +
+                '<button type="button" class="pad-btn g' + tIdx + (isActive ? ' playing' : '') + '" data-pad-t="' + tIdx + '" data-pad-p="' + pIdx + '">' +
+                  '<span class="pad-top">' +
+                    '<span>' + (isActive ? '▶ Đang phát' : (pIdx + 1)) + '</span>' +
+                    '<span>' + (isLoop ? '🔁' : (cloudRow ? '☁️' : '')) + '</span>' +
+                  '</span>' +
+                  '<span class="pad-name">' + escapeHtml(name) + '</span>' +
+                '</button>' +
+              '</div>';
+          }
+          html += '</div>';
+        }
+        padsContainer.innerHTML = html;
+      }
+
+      function renderPlaylist() {
+        var q = String(state.search || '').replace(/^\s+|\s+$/g, '').toLowerCase();
+        var groupDefs = [
+          { key: 'main', label: '💍 Bài hát cưới' },
+          { key: 'web', label: '🎉 Nhạc tiệc' },
+          { key: 'temp', label: '⏳ Nhạc thêm tạm' }
+        ];
+        var html = '';
+        var gIdx, g, rawItems, items, i, t, flatIdx, isCur;
+
+        trackCountLabel.textContent = state.tracks.length + ' bài';
+
+        for (gIdx = 0; gIdx < groupDefs.length; gIdx++) {
+          g = groupDefs[gIdx];
+          rawItems = state.groups[g.key] || [];
+          if (g.key === 'temp' && !rawItems.length) continue;
+
+          items = [];
+          for (i = 0; i < rawItems.length; i++) {
+            t = rawItems[i];
+            if (!q || (t.title && t.title.toLowerCase().indexOf(q) !== -1) || (t.artist && t.artist.toLowerCase().indexOf(q) !== -1)) {
+              items.push(t);
+            }
+          }
+
+          html += '<div class="pl-group-head"><span>' + g.label + ' (' + items.length + ')</span>';
+          if (items.length) {
+            html += '<button type="button" class="pl-group-btn" data-play-group="' + g.key + '">▶ Phát nhóm</button>';
+          }
+          html += '</div>';
+
+          if (!items.length) {
+            html += '<div class="empty-note">Không có bài hát.</div>';
+          } else {
+            for (i = 0; i < items.length; i++) {
+              t = items[i];
+              flatIdx = state.tracks.indexOf(t);
+              isCur = flatIdx === state.idx;
+              html +=
+                '<button type="button" class="pl-item' + (isCur ? ' cur' : '') + '" data-track-idx="' + flatIdx + '">' +
+                  '<span class="pl-num">' + (isCur && state.isPlaying ? '♪' : (flatIdx + 1)) + '</span>' +
+                  '<span class="pl-info">' +
+                    '<div class="pl-t">' + escapeHtml(t.title) + '</div>' +
+                    '<div class="pl-a">' + escapeHtml(t.artist || '') + '</div>' +
+                  '</span>' +
+                '</button>';
+            }
+          }
+        }
+        playlistContainer.innerHTML = html;
+      }
+
+      // Event delegation & bindings (ES5 safe)
+      function findAttrUp(el, attr, stopEl) {
+        while (el && el !== stopEl) {
+          if (el.getAttribute && el.getAttribute(attr) !== null) return el;
+          el = el.parentNode;
+        }
+        return null;
+      }
+
+      padsContainer.addEventListener('click', function (e) {
+        var btn = findAttrUp(e.target, 'data-pad-t', padsContainer);
+        if (!btn) return;
+        var tIdx = Number(btn.getAttribute('data-pad-t'));
+        var pIdx = Number(btn.getAttribute('data-pad-p'));
+        triggerPad(tIdx, pIdx);
+      });
+
+      playlistContainer.addEventListener('click', function (e) {
+        var grpBtn = findAttrUp(e.target, 'data-play-group', playlistContainer);
+        if (grpBtn) {
+          var key = grpBtn.getAttribute('data-play-group');
+          var arr = state.groups[key];
+          if (arr && arr.length) {
+            var firstIdx = state.tracks.indexOf(arr[0]);
+            if (firstIdx >= 0) {
+              if (state.activePadId) stopPad(false);
+              loadTrack(firstIdx, true);
+            }
+          }
+          return;
+        }
+        var itemBtn = findAttrUp(e.target, 'data-track-idx', playlistContainer);
+        if (itemBtn) {
+          var i = Number(itemBtn.getAttribute('data-track-idx'));
+          if (!isNaN(i)) {
+            if (state.activePadId) stopPad(false);
+            loadTrack(i, true);
+          }
+        }
+      });
+
+      btnPlay.addEventListener('click', function () {
+        if (!mainAudio.src && state.tracks[state.idx]) {
+          mainAudio.src = state.tracks[state.idx].src;
+          mainAudio.load();
+        }
+        if (mainAudio.paused) {
+          if (state.activePadId) stopPad(false);
+          playCurrentAudio();
+        } else {
+          state.pausedByPad = false;
+          mainAudio.pause();
+          updatePlayUI();
+          renderPlaylist();
+        }
+      });
+
+      btnPrev.addEventListener('click', function () {
+        if (state.activePadId) stopPad(false);
+        prevTrack();
+      });
+
+      btnNext.addEventListener('click', function () {
+        if (state.activePadId) stopPad(false);
+        nextTrack(!mainAudio.paused || state.started);
+      });
+
+      btnShuffle.addEventListener('click', function () {
+        state.shuffle = !state.shuffle;
+        btnShuffle.className = 'ctl-btn' + (state.shuffle ? ' on' : '');
+        showToast(state.shuffle ? 'Đã bật phát ngẫu nhiên' : 'Đã tắt phát ngẫu nhiên');
+      });
+
+      btnRepeat.addEventListener('click', function () {
+        state.repeatOne = !state.repeatOne;
+        btnRepeat.className = 'ctl-btn' + (state.repeatOne ? ' on' : '');
+        showToast(state.repeatOne ? 'Đang lặp lại 1 bài' : 'Phát lần lượt danh sách');
+      });
+
+      btnLyrics.addEventListener('click', function () {
+        state.showLyrics = !state.showLyrics;
+        btnLyrics.className = 'ctl-btn' + (state.showLyrics ? ' on' : '');
+        renderLyrics();
+      });
+
+      btnStopPad.addEventListener('click', function () {
+        stopPad(true);
+      });
+
+      btnReload.addEventListener('click', function () {
+        fetchCloudData();
+      });
+
+      searchInput.addEventListener('input', function () {
+        state.search = searchInput.value;
+        renderPlaylist();
+      });
+
+      progBar.addEventListener('click', function (e) {
+        var dur = mainAudio.duration;
+        if (!dur || !isFinite(dur)) return;
+        var rect = progBar.getBoundingClientRect();
+        var clientX = e.clientX;
+        var ratio = (clientX - rect.left) / rect.width;
+        if (ratio < 0) ratio = 0;
+        if (ratio > 1) ratio = 1;
+        mainAudio.currentTime = ratio * dur;
+      });
+
+      lyricsBox.addEventListener('click', function (e) {
+        var row = findAttrUp(e.target, 'data-li', lyricsBox);
+        if (!row || !state.lyLines) return;
+        var li = Number(row.getAttribute('data-li'));
+        if (state.lyLines[li]) {
+          mainAudio.currentTime = state.lyLines[li].t;
+          if (mainAudio.paused) playCurrentAudio();
+        }
+      });
+
+      // Mobile tab switcher
+      tabPads.addEventListener('click', function () {
+        tabPads.className = 'view-tab active';
+        tabList.className = 'view-tab';
+        padsPanel.className = 'card';
+        listPanel.className = 'col-side hide-mobile';
+      });
+
+      tabList.addEventListener('click', function () {
+        tabList.className = 'view-tab active';
+        tabPads.className = 'view-tab';
+        padsPanel.className = 'card hide-mobile';
+        listPanel.className = 'col-side';
+      });
+
+      // Audio events
+      mainAudio.addEventListener('timeupdate', function () {
+        var cur = mainAudio.currentTime || 0;
+        var dur = mainAudio.duration || 0;
+        timeCur.textContent = fmtTime(cur);
+        timeDur.textContent = fmtTime(dur);
+        var pct = dur > 0 ? Math.min(100, (cur / dur) * 100) : 0;
+        progFill.style.width = pct.toFixed(1) + '%';
+        syncLyricsTime();
+      });
+
+      mainAudio.addEventListener('loadedmetadata', function () {
+        timeDur.textContent = fmtTime(mainAudio.duration || 0);
+      });
+
+      mainAudio.addEventListener('play', function () {
+        updatePlayUI();
+        renderPlaylist();
+      });
+
+      mainAudio.addEventListener('pause', function () {
+        updatePlayUI();
+        renderPlaylist();
+      });
+
+      mainAudio.addEventListener('ended', function () {
+        if (state.repeatOne) {
+          mainAudio.currentTime = 0;
+          playCurrentAudio();
+        } else {
+          nextTrack(true);
+        }
+      });
+
+      mainAudio.addEventListener('error', function () {
+        if (!state.started) return;
+        var t = state.tracks[state.idx];
+        showToast('Lỗi tải bài: ' + (t ? t.title : ''));
+        window.setTimeout(function () {
+          if (state.started) nextTrack(true);
+        }, 1200);
+      });
+
+      padAudio.addEventListener('ended', function () {
+        if (!padAudio.loop) {
+          stopPad(true);
+        }
+      });
+
+      padAudio.addEventListener('error', function () {
+        if (!state.activePadId) return;
+        showToast('Không tải được file âm thanh của Pad');
+        stopPad(true);
+      });
+
+      // Init
+      initWebFallback();
+      rebuildTrackGroups();
+      updateNowPlayingMeta(true);
+      renderPads();
+      renderPlaylist();
+      updatePlayUI();
+      fetchCloudData();
+      fetchPartyFolder();
+    })();
+  </script>
+</body>
+</html>
