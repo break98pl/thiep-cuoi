@@ -246,7 +246,7 @@ export const PAD_TABS: PadTabDef[] = [
     ],
   },
   {
-    name: 'Cắt bánh',
+    name: 'Rót cát, rót rượu',
     pads: [
       { name: 'Die With A Smile', slug: '13-cat-banh-die-with-a-smile' },
       { name: 'Lễ Đường', slug: '14-cat-banh-le-duong' },

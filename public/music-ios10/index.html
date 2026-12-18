@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -13,7 +14,8 @@
       -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
     }
 
-    html, body {
+    html,
+    body {
       margin: 0;
       padding: 0;
       min-height: 100%;
@@ -26,7 +28,8 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    button, input {
+    button,
+    input {
       font-family: inherit;
       font-size: inherit;
       color: inherit;
@@ -136,12 +139,14 @@
         -webkit-align-items: flex-start;
         align-items: flex-start;
       }
+
       .col-main {
         -webkit-flex: 1 1 auto;
         flex: 1 1 auto;
         min-width: 0;
         padding-right: 14px;
       }
+
       .col-side {
         width: 340px;
         -webkit-flex: 0 0 340px;
@@ -248,12 +253,23 @@
     }
 
     @-webkit-keyframes spin360 {
-      from { -webkit-transform: rotate(0deg); }
-      to { -webkit-transform: rotate(360deg); }
+      from {
+        -webkit-transform: rotate(0deg);
+      }
+
+      to {
+        -webkit-transform: rotate(360deg);
+      }
     }
+
     @keyframes spin360 {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
+      from {
+        transform: rotate(0deg);
+      }
+
+      to {
+        transform: rotate(360deg);
+      }
     }
 
     .np-meta {
@@ -519,9 +535,17 @@
       overflow: hidden;
     }
 
-    .pad-btn.g0 { background: #7A2939; }
-    .pad-btn.g1 { background: #75561E; }
-    .pad-btn.g2 { background: #2D664B; }
+    .pad-btn.g0 {
+      background: #7A2939;
+    }
+
+    .pad-btn.g1 {
+      background: #75561E;
+    }
+
+    .pad-btn.g2 {
+      background: #2D664B;
+    }
 
     .pad-btn.playing {
       border-color: #FFFFFF;
@@ -681,6 +705,7 @@
     }
   </style>
 </head>
+
 <body>
   <div class="app-wrap">
     <header class="topbar">
@@ -888,7 +913,7 @@
           ]
         },
         {
-          name: 'Cắt bánh',
+          name: 'Rót cát, rót rượu',
           color: '#E3C27A',
           pads: [
             { name: 'Die With A Smile', slug: '13-cat-banh-die-with-a-smile' },
@@ -1542,7 +1567,7 @@
           var p = padAudio.play();
           if (p && typeof p.then === 'function') {
             p.then(
-              function () {},
+              function () { },
               function () {
                 showToast('Không phát được pad: ' + (cloudRow && cloudRow.name ? cloudRow.name : def.name));
                 stopPad(true);
@@ -1572,13 +1597,13 @@
             isActive = state.activePadId === id;
             html +=
               '<div class="pad-cell">' +
-                '<button type="button" class="pad-btn g' + tIdx + (isActive ? ' playing' : '') + '" data-pad-t="' + tIdx + '" data-pad-p="' + pIdx + '">' +
-                  '<span class="pad-top">' +
-                    '<span>' + (isActive ? '▶ Đang phát' : (pIdx + 1)) + '</span>' +
-                    '<span>' + (isLoop ? '🔁' : (cloudRow ? '☁️' : '')) + '</span>' +
-                  '</span>' +
-                  '<span class="pad-name">' + escapeHtml(name) + '</span>' +
-                '</button>' +
+              '<button type="button" class="pad-btn g' + tIdx + (isActive ? ' playing' : '') + '" data-pad-t="' + tIdx + '" data-pad-p="' + pIdx + '">' +
+              '<span class="pad-top">' +
+              '<span>' + (isActive ? '▶ Đang phát' : (pIdx + 1)) + '</span>' +
+              '<span>' + (isLoop ? '🔁' : (cloudRow ? '☁️' : '')) + '</span>' +
+              '</span>' +
+              '<span class="pad-name">' + escapeHtml(name) + '</span>' +
+              '</button>' +
               '</div>';
           }
           html += '</div>';
@@ -1626,11 +1651,11 @@
               isCur = flatIdx === state.idx;
               html +=
                 '<button type="button" class="pl-item' + (isCur ? ' cur' : '') + '" data-track-idx="' + flatIdx + '">' +
-                  '<span class="pl-num">' + (isCur && state.isPlaying ? '♪' : (flatIdx + 1)) + '</span>' +
-                  '<span class="pl-info">' +
-                    '<div class="pl-t">' + escapeHtml(t.title) + '</div>' +
-                    '<div class="pl-a">' + escapeHtml(t.artist || '') + '</div>' +
-                  '</span>' +
+                '<span class="pl-num">' + (isCur && state.isPlaying ? '♪' : (flatIdx + 1)) + '</span>' +
+                '<span class="pl-info">' +
+                '<div class="pl-t">' + escapeHtml(t.title) + '</div>' +
+                '<div class="pl-a">' + escapeHtml(t.artist || '') + '</div>' +
+                '</span>' +
                 '</button>';
             }
           }
@@ -1839,4 +1864,5 @@
     })();
   </script>
 </body>
+
 </html>
